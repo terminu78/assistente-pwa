@@ -8,7 +8,7 @@ import { play, unlockAudio, setSoundEnabled, suspendAudio, audioState } from './
 import { Reminders, sanitizeReminders, dayPart, isNight, todayKey, LIMIT as REM_LIMIT } from './reminders.js';
 import { initVoices, getVoices, speak, stopSpeech, unlockSpeech, ttsSupported } from './speech.js';
 
-const VERSION = '1.1.1';
+const VERSION = '1.1.2';
 const $ = (id) => document.getElementById(id);
 
 const DEFAULTS = {
@@ -421,6 +421,14 @@ async function renderDiag() {
     }
   } catch { /* sem cache */ }
   items.push(offline ? '✅ Pronto para funcionar offline' : '⏳ Offline ainda não pronto: abra o app com internet, feche e abra de novo');
+  if (!('serviceWorker' in navigator)) items.push('❌ Este navegador não permite modo offline (aba privada ou navegador embutido?)');
+  else {
+    const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
+    const st = reg?.active ? 'ativo' : reg?.installing ? 'instalando…' : reg?.waiting ? 'aguardando' : 'não registrado';
+    items.push(`🔧 Modo offline: ${st}${navigator.serviceWorker.controller ? ', controlando esta tela' : ', NÃO controla esta tela (feche e abra o app)'}`);
+    const err = localStorage.getItem('swError');
+    if (err) items.push('❌ Erro ao ativar o offline: ' + err);
+  }
   items.push(ttsSupported() ? `🗣️ Vozes em português: ${getVoices().length || 'nenhuma ainda (toque em Testar voz)'}` : '⚠️ Voz não disponível neste navegador');
   const st = audioState();
   items.push(st === 'running' ? '✅ Sons liberados' : st === 'sem-toque' ? 'ℹ️ Sons liberam no primeiro toque' : `⚠️ Áudio: ${st} (toque em Testar sons)`);
@@ -770,7 +778,17 @@ function installHint() {
 
 function registerSW() {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
-  navigator.serviceWorker.register('./sw.js').then((reg) => {
+  // Quando uma versão nova assume, recarrega uma vez (o iOS costuma "retomar" o app em vez de reabrir).
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading || asking || $('settings').open || $('onboard').open) return;
+    reloading = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+    // Procura atualização toda vez que o app volta para a tela
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
     reg.addEventListener('updatefound', () => {
       const nw = reg.installing;
       nw?.addEventListener('statechange', () => {
@@ -779,7 +797,11 @@ function registerSW() {
         }
       });
     });
-  }).catch(() => { /* sem offline, mas o app segue funcionando */ });
+    localStorage.removeItem('swError');
+  }).catch((err) => {
+    // Guarda o motivo para aparecer em ⚙️ › Status
+    try { localStorage.setItem('swError', String(err?.message || err).slice(0, 200)); } catch { /* sem storage */ }
+  });
 }
 
 // ───────── início ─────────

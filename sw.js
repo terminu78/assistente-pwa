@@ -1,6 +1,6 @@
 // Service worker: guarda o app inteiro no aparelho para funcionar offline.
 // Ao publicar uma nova versão, aumente CACHE para forçar a atualização.
-const CACHE = 'assistente-v1.1.1';
+const CACHE = 'assistente-v1.1.2';
 const ASSETS = [
   './',
   './index.html',
