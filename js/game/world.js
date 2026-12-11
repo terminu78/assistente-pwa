@@ -210,25 +210,33 @@ export class World {
 
   initBath() {
     const scene = $('roomScene');
-    let last = 0;
+    // Progresso pela distância esfregada (igual em celular rápido ou lento)
+    let lastPt = null, lastFoam = 0;
+    const end = () => { lastPt = null; };
+    scene.addEventListener('pointerup', end);
+    scene.addEventListener('pointercancel', end);
     scene.addEventListener('pointermove', (e) => {
       if (!this.bath.on || !(e.buttons || e.pointerType === 'touch')) return;
       const r = this.c.char.root.getBoundingClientRect();
-      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
-      const now = performance.now();
-      if (now - last < 60) return;
-      last = now;
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) { lastPt = null; return; }
+      const pt = { x: e.clientX, y: e.clientY };
+      const dist = lastPt ? Math.hypot(pt.x - lastPt.x, pt.y - lastPt.y) : 0;
+      lastPt = pt;
+      if (!dist) return;
       this.blockTapUntil = Date.now() + 800;
-      this.bath.progress = Math.min(100, this.bath.progress + 3);
-      const fill = $('bathFill'); if (fill) fill.style.width = this.bath.progress + '%';
-      if (scene.querySelectorAll('.bubble-foam').length < 24) {
+      // ~6 passadas de um lado ao outro do personagem enchem a barra
+      this.bath.progress = Math.min(100, this.bath.progress + (dist / r.width) * 17);
+      const fill = $('bathFill'); if (fill) fill.style.width = this.bath.progress.toFixed(1) + '%';
+      const now = performance.now();
+      if (now - lastFoam > 70 && scene.querySelectorAll('.bubble-foam').length < 24) {
+        lastFoam = now;
         const b = h('span', 'bubble-foam');
         const sr = scene.getBoundingClientRect();
         b.style.left = (e.clientX - sr.left) + 'px'; b.style.top = (e.clientY - sr.top) + 'px';
         b.style.setProperty('--s', (0.6 + Math.random() * 0.9).toFixed(2));
         scene.append(b);
       }
-      if (this.bath.progress >= 100) this.finishBath();
+      if (this.bath.progress >= 100) { lastPt = null; this.finishBath(); }
     }, { passive: true });
   }
 

@@ -13,7 +13,7 @@ import { isAdjusting } from './game/accessories.js';
 import { sanitizeFriend } from './game/card.js';
 import { initVoices, getVoices, speak, stopSpeech, unlockSpeech, ttsSupported } from './speech.js';
 
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const $ = (id) => document.getElementById(id);
 
 const DEFAULTS = {
