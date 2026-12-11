@@ -9,7 +9,7 @@ import { detectPlatform, quickPlatform, PLATFORM_LABEL } from './platform.js';
 import { Reminders, sanitizeReminders, dayPart, isNight, todayKey, LIMIT as REM_LIMIT } from './reminders.js';
 import { initVoices, getVoices, speak, stopSpeech, unlockSpeech, ttsSupported } from './speech.js';
 
-const VERSION = '1.2.0';
+const VERSION = '1.2.1';
 const $ = (id) => document.getElementById(id);
 
 const DEFAULTS = {
