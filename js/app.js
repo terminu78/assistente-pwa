@@ -4,16 +4,18 @@ import { PERSONAS, PERSONA_IDS, fmt } from './personas.js';
 import { STARTERS } from './kb.js';
 import { Character, POSES } from './character.js';
 import { processImage } from './imageproc.js';
-import { play, unlockAudio, setSoundEnabled, suspendAudio } from './audio.js';
+import { play, unlockAudio, setSoundEnabled, suspendAudio, audioState } from './audio.js';
+import { Reminders, sanitizeReminders, dayPart, isNight, todayKey, LIMIT as REM_LIMIT } from './reminders.js';
 import { initVoices, getVoices, speak, stopSpeech, unlockSpeech, ttsSupported } from './speech.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const $ = (id) => document.getElementById(id);
 
 const DEFAULTS = {
   name: 'Lumi', genero: 'f', persona: 'fofa',
   voice: true, sound: true, voiceURI: '',
   imgMode: 'default', removeBg: true, useColors: true, colors: null,
+  water: 0, dayGreet: true, lastGreetDay: '',
   onboarded: false,
 };
 const LIMITS = { custom: 200, keys: 12, keyLen: 40, answer: 600, history: 40, importBytes: 1_000_000 };
@@ -42,7 +44,9 @@ function sanitizeSettings(raw) {
   if (typeof raw.name === 'string' && clean(raw.name, 24)) o.name = clean(raw.name, 24);
   if (raw.genero === 'm' || raw.genero === 'f') o.genero = raw.genero;
   if (PERSONA_IDS.includes(raw.persona)) o.persona = raw.persona;
-  for (const k of ['voice', 'sound', 'removeBg', 'useColors', 'onboarded']) if (typeof raw[k] === 'boolean') o[k] = raw[k];
+  for (const k of ['voice', 'sound', 'removeBg', 'useColors', 'onboarded', 'dayGreet']) if (typeof raw[k] === 'boolean') o[k] = raw[k];
+  if ([0, 30, 45, 60, 90, 120].includes(raw.water)) o.water = raw.water;
+  if (typeof raw.lastGreetDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.lastGreetDay)) o.lastGreetDay = raw.lastGreetDay;
   if (typeof raw.voiceURI === 'string') o.voiceURI = raw.voiceURI.slice(0, 200);
   if (['default', 'single', 'poses'].includes(raw.imgMode)) o.imgMode = raw.imgMode;
   if (raw.colors && typeof raw.colors.accent === 'string' && /^hsl\(\d{1,3} \d{1,3}% \d{1,3}%\)$/.test(raw.colors.accent)) {
@@ -282,12 +286,14 @@ function bindCharacter() {
 
 // Ocioso → comentário → dorme. Pausa tudo em segundo plano (bateria).
 let idleInterval = null;
+let idleTicks = 0;
 function startIdleLoop() {
   clearInterval(idleInterval);
   idleInterval = setInterval(() => {
     if (document.hidden || sleeping || asking || $('settings').open || $('onboard').open) return;
+    if (++idleTicks % 4 === 0 && reminders.tick()) return;
     const t = Date.now() - lastAct;
-    if (t > 120_000) {
+    if (t > (isNight() ? 60_000 : 120_000)) {
       sleeping = true;
       stopSpeech();
       play('sleep', persona().sound);
@@ -297,6 +303,8 @@ function startIdleLoop() {
     } else if (t > 45_000 && !idleSaid) {
       idleSaid = true;
       say(brain.line('idle', S), { mood: 'idle', voice: false });
+    } else if (t > 8000 && char.state === 'idle' && Math.random() < 0.18) {
+      fidget();
     }
   }, 5000);
 }
@@ -312,6 +320,107 @@ document.addEventListener('visibilitychange', () => {
     startIdleLoop();
   }
 });
+
+// Pequenos movimentos quando está parado (olha para os lados, pulinho)
+function fidget() {
+  if (reduceMotion.matches) return;
+  const el = $('charWrap');
+  const kind = ['look', 'look', 'hop'][Math.floor(Math.random() * 3)];
+  if (kind === 'hop') { char.set('happy', 1300); return; }
+  el.classList.remove('fidget-look');
+  void el.offsetWidth; // reinicia a animação
+  el.classList.add('fidget-look');
+  setTimeout(() => el.classList.remove('fidget-look'), 2000);
+}
+
+// O personagem se inclina (e o mascote olha) na direção do dedo/cursor.
+function bindLook() {
+  if (reduceMotion.matches) return;
+  const el = $('charWrap');
+  let raf = 0, px = 0, py = 0, resetT = 0;
+  const apply = () => {
+    raf = 0;
+    const r = el.getBoundingClientRect();
+    const dx = Math.max(-1, Math.min(1, (px - (r.left + r.width / 2)) / (window.innerWidth / 2)));
+    const dy = Math.max(-1, Math.min(1, (py - (r.top + r.height / 2)) / (window.innerHeight / 2)));
+    el.style.setProperty('--lean', (dx * 4).toFixed(2) + 'deg');
+    const eyes = el.querySelector('.m-eyes');
+    if (eyes) eyes.style.transform = `translate(${(dx * 6).toFixed(1)}px, ${(dy * 5).toFixed(1)}px)`;
+  };
+  const onMove = (e) => {
+    if (sleeping || document.hidden) return;
+    px = e.clientX; py = e.clientY;
+    if (!raf) raf = requestAnimationFrame(apply);
+    clearTimeout(resetT);
+    resetT = setTimeout(() => {
+      el.style.setProperty('--lean', '0deg');
+      const eyes = el.querySelector('.m-eyes');
+      if (eyes) eyes.style.transform = '';
+    }, 1800);
+  };
+  document.addEventListener('pointermove', onMove, { passive: true });
+  document.addEventListener('pointerdown', onMove, { passive: true });
+}
+
+// ───────── lembretes ─────────
+let remList = [];
+const saveRem = (list) => { remList = list; db.set('reminders', list).catch(() => {}); };
+const reminders = new Reminders({
+  save: saveRem,
+  onReminder: (r, late) => {
+    if (asking) return;
+    if (sleeping) { sleeping = false; }
+    lastAct = Date.now();
+    play('happy', persona().sound);
+    say(brain.line(late ? 'late' : 'remind', S, { texto: r.text, hora: r.time }), { mood: 'happy', start: 'surprise' });
+    if ($('settings').open) renderReminders();
+  },
+  onWater: () => {
+    if (asking) return;
+    sleeping = false;
+    lastAct = Date.now();
+    play('reply', persona().sound);
+    say(brain.line('water', S), { mood: 'happy', start: 'happy' });
+  },
+});
+
+function renderReminders() {
+  const ul = $('remList');
+  ul.replaceChildren(...remList.map((r, idx) => {
+    const li = document.createElement('li');
+    const k = document.createElement('div'); k.className = 'k'; k.textContent = '⏰ ' + r.time + ' · todo dia';
+    const a = document.createElement('div'); a.className = 'a'; a.textContent = r.text;
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'del'; del.textContent = '🗑'; del.setAttribute('aria-label', 'Apagar lembrete');
+    del.addEventListener('click', () => {
+      const list = remList.slice(); list.splice(idx, 1);
+      reminders.setList(list); saveRem(reminders.list); renderReminders();
+    });
+    li.append(k, a, del);
+    return li;
+  }));
+}
+
+// Saudação conforme o horário (bom dia / boa tarde / boa noite)
+function greeting() {
+  if (!S.dayGreet) return brain.line('greet', S);
+  return brain.line(dayPart(), S);
+}
+
+// ───────── diagnóstico ─────────
+async function renderDiag() {
+  const items = [];
+  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  items.push(standalone ? '✅ Instalado na Tela de Início' : 'ℹ️ Aberto no navegador (instale para usar em tela cheia)');
+  let offline = false;
+  try { offline = !!navigator.serviceWorker?.controller && (await caches.keys()).some((k) => k.startsWith('assistente-')); } catch { /* sem cache */ }
+  items.push(offline ? '✅ Pronto para funcionar offline' : '⏳ Offline ainda não pronto: abra o app com internet, feche e abra de novo');
+  items.push(ttsSupported() ? `🗣️ Vozes em português: ${getVoices().length || 'nenhuma ainda (toque em Testar voz)'}` : '⚠️ Voz não disponível neste navegador');
+  const st = audioState();
+  items.push(st === 'running' ? '✅ Sons liberados' : st === 'sem-toque' ? 'ℹ️ Sons liberam no primeiro toque' : `⚠️ Áudio: ${st} (toque em Testar sons)`);
+  items.push('audioSession' in navigator ? '✅ Toca mesmo no modo silencioso' : 'ℹ️ No modo silencioso o som pode ficar mudo (iOS antigo)');
+  $('diag').replaceChildren(...items.map((t) => { const li = document.createElement('li'); li.textContent = t; return li; }));
+}
 
 // ───────── imagens ─────────
 async function loadImages() {
@@ -453,6 +562,10 @@ async function openSettings() {
   setThumb($('singlePrev'), await db.get('img:single'));
   await renderPoseList();
   renderCustom();
+  $('setDayGreet').checked = S.dayGreet;
+  $('setWater').value = String(S.water);
+  renderReminders();
+  renderDiag();
   $('version').textContent = `Versão ${VERSION} · funciona offline · seus dados ficam no aparelho`;
   $('settings').showModal();
 }
@@ -524,6 +637,34 @@ function bindSettings() {
     if (!ttsSupported()) { toast('Este navegador não tem voz.'); return; }
     const p = persona();
     speak(fmt('Oi! Eu sou {nome}. Essa é a minha voz!', { nome: S.name, genero: S.genero }), { voiceURI: S.voiceURI, rate: p.voice.rate, pitch: p.voice.pitch });
+  });
+
+  $('btnTestSound').addEventListener('click', () => {
+    unlock();
+    if (!S.sound) { S.sound = true; setSoundEnabled(true); $('setSound').checked = true; save(); applyTheme(); }
+    setTimeout(() => { play('happy', persona().sound); renderDiag(); }, 60);
+  });
+  $('setDayGreet').addEventListener('change', async (e) => { S.dayGreet = e.target.checked; await save(); });
+  $('setWater').addEventListener('change', async (e) => {
+    S.water = Number(e.target.value) || 0;
+    reminders.setWater(S.water);
+    await save();
+    toast(S.water ? `Vou lembrar da água a cada ${S.water} min (8h–22h) 💧` : 'Lembrete de água desligado');
+  });
+  $('remForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (remList.length >= REM_LIMIT.count) { toast('Limite de lembretes atingido.'); return; }
+    const time = $('remTime').value;
+    const text = clean($('remText').value, REM_LIMIT.text);
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || !text) { toast('Escolha a hora e escreva o lembrete.'); return; }
+    // Se a hora de hoje já passou, começa amanhã (não dispara na hora)
+    const now = new Date();
+    const passed = now.getHours() * 60 + now.getMinutes() >= Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+    reminders.setList([...remList, { time, text, last: passed ? todayKey(now) : '' }]);
+    saveRem(reminders.list);
+    $('remText').value = '';
+    renderReminders();
+    toast(`Combinado! Te lembro todo dia às ${time} ⏰`);
   });
 
   $('customForm').addEventListener('submit', async (e) => {
@@ -645,11 +786,17 @@ async function boot() {
     toast('Armazenamento indisponível (modo privado?). Nada será salvo.', 4000);
   }
   brain.setCustom(custom);
+  try { reminders.setList(await db.get('reminders')); remList = reminders.list; } catch { /* sem lembretes */ }
+  reminders.setWater(S.water);
   setSoundEnabled(S.sound);
   await loadImages().catch(() => {});
   applyTheme();
   bindCharacter();
+  bindLook();
   bindSettings();
+  // iOS só libera som/voz dentro de um toque: qualquer toque na tela serve.
+  document.addEventListener('touchend', unlock, { capture: true, passive: true });
+  document.addEventListener('click', unlock, { capture: true });
   initVoices(() => { if ($('settings').open) fillVoiceSelect(); });
 
   $('askForm').addEventListener('submit', (e) => {
@@ -662,7 +809,13 @@ async function boot() {
 
   renderChips(STARTERS);
   if (!S.onboarded) openOnboard();
-  else say(brain.line('greet', S), { mood: 'happy', voice: false });
+  else {
+    say(greeting(), { mood: 'happy', voice: false });
+    S.lastGreetDay = todayKey();
+    save();
+    // Lembretes que venceram com o app fechado aparecem logo após a saudação
+    setTimeout(() => { if (!asking) reminders.tick(); }, 4500);
+  }
 
   startIdleLoop();
   db.persist();

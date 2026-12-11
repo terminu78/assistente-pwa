@@ -19,9 +19,33 @@ export const APPS = [
   { id: 'telegram', nome: 'Telegram', alias: ['telegram', 'telegran'] },
   { id: 'netflix', nome: 'Netflix', alias: ['netflix'] },
   { id: 'facebook', nome: 'Facebook', alias: ['facebook', 'fb'] },
+  { id: 'nubank', nome: 'Nubank', alias: ['nubank', 'nu', 'roxinho'] },
+  { id: 'itau', nome: 'Itaú', alias: ['itau'] },
+  { id: 'caixa', nome: 'Caixa', alias: ['caixa', 'caixa tem', 'caixatem'] },
+  { id: 'bb', nome: 'Banco do Brasil', alias: ['banco do brasil', 'bb'] },
+  { id: 'bradesco', nome: 'Bradesco', alias: ['bradesco'] },
+  { id: 'mercadopago', nome: 'Mercado Pago', alias: ['mercado pago', 'mercadopago'] },
+  { id: 'picpay', nome: 'PicPay', alias: ['picpay', 'pic pay'] },
+  { id: 'uber', nome: 'Uber', alias: ['uber'] },
+  { id: '99', nome: '99', alias: ['99', '99app', '99 pop', '99pop'] },
+  { id: 'ifood', nome: 'iFood', alias: ['ifood', 'i food'] },
+  { id: 'govbr', nome: 'gov.br', alias: ['gov br', 'govbr', 'gov'] },
+  { id: 'cdt', nome: 'Carteira Digital de Trânsito', alias: ['carteira digital de transito', 'cdt', 'cnh digital', 'cnh'] },
+  { id: 'inss', nome: 'Meu INSS', alias: ['meu inss', 'inss'] },
+  { id: 'roblox', nome: 'Roblox', alias: ['roblox', 'robux'] },
+  { id: 'freefire', nome: 'Free Fire', alias: ['free fire', 'freefire', 'ff'] },
+  { id: 'disney', nome: 'Disney+', alias: ['disney', 'disney plus'] },
+  { id: 'prime', nome: 'Prime Video', alias: ['prime video', 'amazon prime', 'prime'] },
+  { id: 'twitch', nome: 'Twitch', alias: ['twitch'] },
   // "iphone" serve para trocar o contexto de volta para o sistema
   { id: 'iphone', nome: 'iPhone', alias: ['iphone', 'ios', 'celular', 'aparelho', 'telefone'] },
 ];
+
+// Grupos: uma intenção com app '*banco' vale para qualquer app do grupo
+export const APP_GROUPS = {
+  '*banco': ['nubank', 'itau', 'caixa', 'bb', 'bradesco', 'mercadopago', 'picpay'],
+  '*stream': ['disney', 'prime', 'netflix'],
+};
 
 export const STARTERS = [
   'Como economizar bateria?',
@@ -30,6 +54,9 @@ export const STARTERS = [
   'Liberar espaço',
   'Me conta uma piada',
   'O que você sabe fazer?',
+  'Como fazer Pix',
+  'Segurança na corrida',
+  'Subir nível gov.br',
 ];
 
 export const INTENTS = [
@@ -195,6 +222,68 @@ export const INTENTS = [
     a: 'Netflix: toque em Baixar na página do filme ou episódio e veja em "Meus downloads". Em Configurações do App › Uso de dados móveis, limite o consumo. Crie um perfil Infantil para as crianças.' },
   { id: 'fb_geral', cat: 'apps', app: 'facebook', k: ['privacidade', 'seguranca', 'duas etapas', 'hackeado', 'perfil', 'bloquear'],
     a: 'Facebook: Menu › Configurações e privacidade › Central de Contas › Senha e segurança › Autenticação de dois fatores. Use também a "Verificação de privacidade" para revisar quem vê suas publicações.' },
+
+  // ───────────────────────── Bancos e Pix ─────────────────────────
+  { id: 'pix', cat: 'apps', k: ['pix', 'chave pix', 'fazer pix', 'transferencia', 'qr code pix', 'copia e cola', 'pix agendado'],
+    a: 'Pix no app do banco:\n• Para enviar: área Pix › Transferir › digite a chave (CPF, celular, e-mail ou aleatória) ou leia o QR Code.\n• Antes de confirmar, CONFIRA o nome e o banco do recebedor.\n• Para receber: área Pix › Minhas chaves › cadastre uma chave.\nDica de segurança: ajuste um limite menor para a noite (20h às 6h) nas configurações de Pix.',
+    s: ['Golpe do Pix', 'Pix errado'] },
+  { id: 'pix_errado', cat: 'apps', k: ['pix errado', 'mandei pix errado', 'devolver pix', 'devolucao pix', 'med', 'estornar pix', 'pix para pessoa errada'],
+    a: 'Pix errado ou golpe:\n1. Avise seu banco NA HORA, pelo app ou pelo telefone oficial, e peça o MED (Mecanismo Especial de Devolução), em caso de golpe.\n2. Se foi engano, tente contato educado com o recebedor e peça a devolução.\n3. Em golpe, registre um boletim de ocorrência (dá para fazer online na delegacia virtual do seu estado).\nQuanto mais rápido, maior a chance de recuperar.' },
+  { id: 'banco_seguranca', cat: 'apps', k: ['seguranca do banco', 'app do banco', 'proteger banco', 'roubaram celular banco', 'limite', 'cartao virtual', 'bloquear cartao', 'bloqueio', 'cartao', 'perdi o cartao', 'cartao roubado', 'cartao clonado'],
+    a: 'Proteja seus apps de banco:\n• Use o cartão VIRTUAL nas compras online (dá para apagar depois).\n• Ajuste os limites do Pix e do cartão no app.\n• Ative a Proteção de Dispositivo Roubado do iPhone.\n• Bloqueio rápido: quase todo app de banco tem "bloquear cartão" na tela do cartão.\n• Nunca deixe senha anotada no celular.' },
+  { id: 'banco_geral', cat: 'apps', app: '*banco', k: [],
+    a: (c) => `Sobre o ${c.appNome}: posso ajudar com Pix, Pix errado/golpe, cartão virtual, limites e segurança. Atendimento oficial? Use sempre o chat dentro do app ou o número do verso do cartão, nunca um número recebido por mensagem.`,
+    s: ['Como fazer Pix', 'Pix errado', 'Segurança do banco'] },
+  { id: 'caixa_tem', cat: 'apps', app: 'caixa', k: ['caixa tem', 'auxilio', 'beneficio', 'fgts', 'bolsa familia', 'saque'],
+    a: 'Caixa: o app Caixa Tem movimenta benefícios sociais, e o app FGTS mostra saldo e saques do FGTS. Desconfie de links "liberando saque": a Caixa não manda link pedindo dados. Use só os apps oficiais da App Store, publicados pela "Caixa Econômica Federal".' },
+
+  // ───────────────────────── Transporte e comida ─────────────────────────
+  { id: 'corrida_seguranca', cat: 'apps', k: ['seguranca na corrida', 'corrida segura', 'motorista', 'compartilhar viagem', 'compartilhar corrida', 'placa', 'pin de seguranca'],
+    a: 'Segurança em corridas (Uber/99):\n• Confira PLACA, modelo e foto do motorista antes de entrar.\n• Compartilhe a viagem em tempo real com alguém (botão de escudo/segurança durante a corrida).\n• Ative o PIN/código de verificação, se o app oferecer.\n• Sente-se atrás e nunca pague por fora do app.' },
+  { id: 'corrida_esqueci', cat: 'apps', k: ['esqueci', 'objeto perdido', 'perdi no carro', 'deixei no carro', 'esqueci no carro', 'no carro', 'bolsa', 'carteira esquecida'],
+    a: 'Esqueceu algo no carro? No app, vá em Viagens/Atividades › escolha a corrida › Ajuda › "Esqueci um item". Dá para contatar o motorista pelo próprio app. Não passe seu número pessoal: use o canal do app.' },
+  { id: 'corrida_cobranca', cat: 'apps', k: ['cobranca errada', 'cobrou a mais', 'reembolso', 'tarifa errada', 'contestar', 'taxa de cancelamento', 'cobrado'],
+    a: 'Cobrança estranha? Abra a corrida ou o pedido no histórico › Ajuda › escolha o problema (tarifa, cancelamento, item faltando) e peça a revisão. Fotos ajudam muito em pedidos de comida. Se não resolver, registre no consumidor.gov.br.' },
+  { id: 'uber_geral', cat: 'apps', app: 'uber', k: [],
+    a: 'Sobre Uber posso ajudar com: segurança na corrida, objeto esquecido no carro e cobrança errada/reembolso. Qual é a dúvida?', s: ['Segurança na corrida', 'Esqueci algo no carro', 'Cobrança errada'] },
+  { id: '99_geral', cat: 'apps', app: '99', k: [],
+    a: 'Sobre a 99 posso ajudar com: segurança na corrida, objeto esquecido e cobrança errada/reembolso. Qual é a dúvida?', s: ['Segurança na corrida', 'Esqueci algo no carro', 'Cobrança errada'] },
+  { id: 'ifood_geral', cat: 'apps', app: 'ifood', k: [],
+    a: 'Sobre o iFood posso ajudar com: pedido errado ou atrasado, reembolso e golpe do entregador. O que aconteceu?', s: ['Pedido errado no iFood', 'Golpe do entregador'] },
+  { id: 'ifood_problema', cat: 'apps', app: 'ifood', k: ['pedido errado', 'atrasado', 'nao chegou', 'faltando', 'reembolso', 'frio', 'cancelar pedido'],
+    a: 'No iFood: Pedidos › abra o pedido › Ajuda. Escolha o problema (não chegou, item faltando, errado) e mande fotos. O reembolso costuma voltar como crédito ou no meio de pagamento usado.' },
+  { id: 'golpe_entregador', cat: 'apps', k: ['golpe do entregador', 'maquininha', 'taxa de entrega na porta', 'entregador cobrando', 'cobrar na entrega'],
+    a: 'Golpe do entregador: ele diz que há uma "taxa extra" e passa o cartão numa maquininha com valor alterado ou com o visor quebrado. Se você pagou pelo app, NÃO pague nada na porta. Se for pagar na entrega, confira o valor no visor antes de digitar a senha.' },
+
+  // ───────────────────────── Governo ─────────────────────────
+  { id: 'govbr', cat: 'apps', app: 'govbr', k: [],
+    a: 'gov.br é sua conta única para serviços do governo. Os níveis são bronze, prata e ouro; quanto maior, mais serviços liberados. Para subir: no app gov.br › Aumentar nível (validação facial ou pelo app do banco). Ative a verificação em duas etapas em Segurança da conta.',
+    s: ['Subir nível gov.br', 'Esqueci a senha do gov.br'] },
+  { id: 'govbr_nivel', cat: 'apps', app: 'govbr', k: ['nivel', 'prata', 'ouro', 'bronze', 'aumentar nivel', 'subir nivel', 'validacao facial', 'selo'],
+    a: 'Para subir o nível no app gov.br: entre na conta › "Aumentar nível" e escolha:\n• Validação facial (pela CNH) → ouro.\n• Login pelo app de um banco credenciado → prata.\nO nível ouro libera quase tudo (assinatura de documentos, CNH digital, INSS).' },
+  { id: 'govbr_senha', cat: 'apps', app: 'govbr', k: ['senha', 'esqueci', 'recuperar', 'nao consigo entrar', 'bloqueada', 'duas etapas'],
+    a: 'Esqueceu a senha do gov.br: na tela de login, toque em "Esqueci minha senha" e recupere por e-mail, celular, validação facial ou banco. Depois ative a verificação em duas etapas. Golpistas adoram contas gov.br, e o governo nunca pede sua senha por mensagem.' },
+  { id: 'cdt', cat: 'apps', app: 'cdt', k: [],
+    a: 'A Carteira Digital de Trânsito (CDT) é o app oficial que guarda a CNH digital e o documento do veículo (CRLV-e) e mostra as multas. Entre com sua conta gov.br (nível prata ou ouro). A CNH digital tem o mesmo valor que a física.' },
+  { id: 'inss', cat: 'apps', app: 'inss', k: [],
+    a: 'No Meu INSS (entra com o gov.br) você pede benefícios, vê o extrato de pagamento e tira o extrato de contribuições (CNIS). Também dá para ligar no 135. ATENÇÃO: o INSS não liga oferecendo empréstimo nem pedindo dados; isso é golpe.' },
+  { id: 'golpe_gov', cat: 'seguranca', k: ['golpe do gov', 'valores a receber', 'dinheiro esquecido', 'restituicao', 'multa por sms', 'cpf irregular', 'receita federal'],
+    a: 'Golpes com o nome do governo: "CPF irregular", "multa a pagar", "dinheiro esquecido para sacar" e "restituição liberada", sempre com um link. O governo não cobra nem paga por link de SMS ou WhatsApp. Consulte direto no app gov.br ou em sites .gov.br que você mesmo digitou.' },
+
+  // ───────────────────────── Jogos e streaming ─────────────────────────
+  { id: 'roblox', cat: 'apps', app: 'roblox', k: [],
+    a: 'Roblox com segurança:\n• Ative a verificação em duas etapas em Configurações › Segurança.\n• Robux grátis NÃO existe: sites e "geradores" roubam a conta.\n• Para crianças: configure os Controles dos Pais (bate-papo, limite de gastos) e use o Tempo de Uso do iPhone.\n• Nunca passe sua senha, nem para "amigo" ou "moderador".',
+    s: ['Conta do Roblox roubada', 'Limitar compras no iPhone'] },
+  { id: 'roblox_hack', cat: 'apps', app: 'roblox', k: ['roubada', 'hackeado', 'perdi a conta', 'invadiram', 'recuperar'],
+    a: 'Conta do Roblox roubada: tente "Esqueci a senha" na tela de login. Se o e-mail foi trocado, abra um chamado no suporte oficial do Roblox pelo site, com o nome de usuário e comprovantes de compra de Robux. Depois ative a verificação em duas etapas.' },
+  { id: 'freefire', cat: 'apps', app: 'freefire', k: [],
+    a: 'Free Fire com segurança:\n• Vincule a conta (Google, Facebook ou Apple) para não perder o progresso.\n• Diamantes grátis, "hack" e geradores = golpe ou banimento.\n• Compre diamantes só no jogo ou em lojas oficiais.\n• Evite apps modificados: além do banimento, podem roubar seus dados.' },
+  { id: 'compras_jogos', cat: 'iphone', k: ['compras no app', 'limitar compras', 'crianca gastou', 'compra sem querer', 'pedir para comprar', 'reembolso app store', 'sem querer', 'comprou', 'gastou'],
+    a: 'Para evitar compras sem querer: Ajustes › Tempo de Uso › Conteúdo e Privacidade › Compras na iTunes e App Store › Compras Dentro de Apps › Não Permitir. Em família, ative "Pedir para Comprar". Comprou errado? Peça reembolso em reportaproblem.apple.com.' },
+  { id: 'streaming_geral', cat: 'apps', app: '*stream', k: [],
+    a: (c) => `${c.appNome}: dá para baixar filmes e séries para ver offline (ícone de download), criar perfil infantil e limitar o uso de dados nas configurações. Cancelar: pelo site do serviço ou, se assinou pelo iPhone, em Ajustes › [seu nome] › Assinaturas.` },
+  { id: 'twitch', cat: 'apps', app: 'twitch', k: [],
+    a: 'Twitch: ative a autenticação em duas etapas em Configurações › Segurança e privacidade. No chat, você pode bloquear quem incomoda e esconder mensagens de desconhecidos ("sussurros"). Golpe comum: mensagem prometendo parceria ou prêmio com link. Não clique.' },
 
   // ───────────────────────── Segurança ─────────────────────────
   { id: 'senha_forte', cat: 'seguranca', k: ['senha forte', 'criar senha', 'boa senha', 'senha segura', 'mesma senha'],

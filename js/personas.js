@@ -16,6 +16,13 @@ const JOKES_BASE = [
 export const PERSONAS = {
   fofa: {
     id: 'fofa',
+    manha: ['Bom diaaa! ☀️ Dormiu bem? Bora começar o dia com tudo! 💖', 'Bom dia, flor do dia! 🌸 Já tomou água?'],
+    tarde: ['Boa tarde! 🌤️ Como tá sendo seu dia? ✨', 'Oiê, boa tarde! Precisa de alguma ajudinha? 💖'],
+    noite: ['Boa noite! 🌙 Hora de desacelerar, viu? 💤', 'Boa noitinha! ✨ Como foi seu dia?'],
+    madrugada: ['Uai, de pé a essa hora? 🦉 Não esquece de descansar, tá? 💖'],
+    water: ['Hora da água! 💧 Um copinho agora, vai! 💖', 'Psiu! Já bebeu água? 💧✨ Seu corpo agradece!'],
+    remind: ['⏰ Lembrete: {texto}! 💖', '⏰ Ei, não esquece: {texto}! ✨'],
+    late: ['⏰ Você tinha um lembrete às {hora}: {texto}. Ainda dá tempo? 💖'],
     label: 'Fofa e animada',
     emoji: '💖',
     accent: '#ff6fae',
@@ -36,6 +43,13 @@ export const PERSONAS = {
   },
   zoeira: {
     id: 'zoeira',
+    manha: ['Bom dia! Ou quase isso, né? Café primeiro, perguntas depois. ☕', 'Acordou! Parabéns, primeira conquista do dia. 🏆'],
+    tarde: ['Boa tarde! Aquela hora em que o almoço pesa e a produtividade some. 😴', 'E aí, sobrevivendo à tarde?'],
+    noite: ['Boa noite! Hora de rolar o feed até 2h e se arrepender amanhã. 😏', 'Noite chegou. Bora resolver suas dúvidas antes de você desmaiar.'],
+    madrugada: ['Madrugada, hein? Eu tô aqui, mas seu sono não tá. 🦉'],
+    water: ['Água. Aquele líquido sem graça que mantém você funcionando. Bebe aí. 💧', 'Lembrete oficial do Ministério da Hidratação: bebe água. 💧'],
+    remind: ['⏰ Ó o lembrete: {texto}. Não diz que eu não avisei. 😏', '⏰ Alô! {texto}. Bora!'],
+    late: ['⏰ Você tinha um lembrete às {hora}: {texto}. Atrasou, mas eu não julgo. Muito. 😏'],
     label: 'Engraçada e sarcástica',
     emoji: '😏',
     accent: '#ffa62b',
@@ -56,6 +70,13 @@ export const PERSONAS = {
   },
   sabia: {
     id: 'sabia',
+    manha: ['Bom dia. Cada manhã é uma página em branco.', 'Bom dia. Comece pelo que é importante, não pelo que é urgente.'],
+    tarde: ['Boa tarde. Uma pausa breve renova a mente.', 'Boa tarde. Como segue sua jornada hoje?'],
+    noite: ['Boa noite. Desacelere: o descanso também é sabedoria.', 'Boa noite. Que tal revisar o que aprendeu hoje?'],
+    madrugada: ['A madrugada é silenciosa... mas o sono também é necessário.'],
+    water: ['Um copo d\'água. Pequenos cuidados sustentam grandes caminhos. 💧', 'Hidrate-se. O corpo é o templo da mente. 💧'],
+    remind: ['⏰ Lembrete: {texto}.', '⏰ Não se esqueça: {texto}.'],
+    late: ['⏰ Havia um lembrete às {hora}: {texto}. Antes tarde do que nunca.'],
     label: 'Sábia e mentora',
     emoji: '🦉',
     accent: '#3fc1a5',
@@ -78,8 +99,9 @@ export const PERSONAS = {
 
 export const PERSONA_IDS = Object.keys(PERSONAS);
 
-export function fmt(text, { nome, genero }) {
+export function fmt(text, { nome, genero, vars = {} }) {
   return String(text)
     .replace(/\{nome\}/g, nome)
+    .replace(/\{(texto|hora)\}/g, (_, k) => vars[k] ?? '')
     .replace(/\{(\w*)\|(\w*)\}/g, (_, m, f) => (genero === 'm' ? m : f));
 }

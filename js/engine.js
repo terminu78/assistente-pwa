@@ -1,6 +1,6 @@
 // Motor de respostas 100% local: normaliza, pontua palavras-chave,
 // tolera erros de digitação e lembra o app citado na conversa.
-import { INTENTS, APPS } from './kb.js';
+import { INTENTS, APPS, APP_GROUPS } from './kb.js';
 import { PERSONAS, fmt } from './personas.js';
 
 export function normalize(s) {
@@ -48,6 +48,8 @@ function compile(list) {
 }
 const BASE = compile(INTENTS);
 const APP_ALIASES = APPS.map((a) => ({ id: a.id, al: a.alias.map(normalize) }));
+const APP_NAMES = Object.fromEntries(APPS.map((a) => [a.id, a.nome]));
+const appMatches = (want, app) => want === app || (APP_GROUPS[want]?.includes(app) ?? false);
 
 function hasPhrase(q, phrase) {
   return (' ' + q + ' ').includes(' ' + phrase + ' ');
@@ -111,16 +113,17 @@ export class Brain {
   }
 
   // Monta o "ctx" dado às respostas-função
-  ctx(settings) {
+  ctx(settings, app = null) {
     const p = PERSONAS[settings.persona] || PERSONAS.fofa;
     return {
       nome: settings.name,
-      p: { pick: (k) => fmt(this.pickFrom(p.id + ':' + k, p[k]), { nome: settings.name, genero: settings.genero }) },
+      appNome: APP_NAMES[app] || 'app',
+      p: { pick: (k, vars) => fmt(this.pickFrom(p.id + ':' + k, p[k]), { nome: settings.name, genero: settings.genero, vars }) },
     };
   }
 
-  line(kind, settings) {
-    return this.ctx(settings).p.pick(kind);
+  line(kind, settings, vars) {
+    return this.ctx(settings).p.pick(kind, vars);
   }
 
   answer(text, settings) {
@@ -138,6 +141,7 @@ export class Brain {
 
     let best = null;
     let bestScore = 0;
+    let bestKw = 0; // desempate: quem casou palavra-chave vence a resposta geral do app
 
     // Respostas ensinadas pelo usuário têm prioridade
     for (const it of this.custom) {
@@ -146,15 +150,16 @@ export class Brain {
     }
 
     for (const it of BASE) {
-      if (it.app && (it.app !== app || app === 'iphone')) continue;
+      if (it.app && (app === 'iphone' || !appMatches(it.app, app))) continue;
       let s = scoreIntent(it, q, tokens, tokenList);
+      const kw = s;
       if (it.app) {
         if (it.nk.length && s === 0) continue; // app sozinho não basta para uma resposta específica
         // App citado agora pesa mais que app lembrado do contexto
-        if (!it.nk.length) s += mentioned ? 1.6 : 0; // resposta geral do app só ganha se nada mais específico casar
+        if (!it.nk.length) s += mentioned ? 1.5 : 0; // resposta geral do app só ganha se nada mais específico casar
         else s += mentioned ? 2.1 : 0.25;
       }
-      if (s > bestScore) { best = it; bestScore = s; }
+      if (s > bestScore || (s === bestScore && kw > bestKw)) { best = it; bestScore = s; bestKw = kw; }
     }
 
     this.ctxTurns++;
@@ -163,7 +168,7 @@ export class Brain {
       return { text: f(this.pickFrom('fb', persona.fallback)), mood: 'think', fallback: true };
     }
 
-    const c = this.ctx(settings);
+    const c = this.ctx(settings, app);
     let a = best.a;
     if (typeof a === 'function') a = a(c);
     else if (Array.isArray(a)) a = this.pickFrom(best.id, a);

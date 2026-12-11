@@ -40,9 +40,22 @@ function forSpeech(t) {
     .trim();
 }
 
+let speakTimer = null;
 export function speak(text, { voiceURI, rate = 1, pitch = 1, onStart, onEnd } = {}) {
   if (!synth) { onEnd?.(); return; }
-  synth.cancel();
+  clearTimeout(speakTimer);
+  // iOS descarta a fala se ela vier logo depois de cancel(): só cancela se preciso e espera um pouco.
+  if (synth.speaking || synth.pending) {
+    synth.cancel();
+    speakTimer = setTimeout(() => doSpeak(text, { voiceURI, rate, pitch, onStart, onEnd }), 150);
+  } else {
+    doSpeak(text, { voiceURI, rate, pitch, onStart, onEnd });
+  }
+}
+
+function doSpeak(text, { voiceURI, rate, pitch, onStart, onEnd }) {
+  if (!voices.length) loadVoices();
+  if (synth.paused) synth.resume();
   const clean = forSpeech(text);
   if (!clean) { onEnd?.(); return; }
   const u = new SpeechSynthesisUtterance(clean);
@@ -61,4 +74,4 @@ export function speak(text, { voiceURI, rate = 1, pitch = 1, onStart, onEnd } = 
   synth.speak(u);
 }
 
-export function stopSpeech() { synth?.cancel(); }
+export function stopSpeech() { clearTimeout(speakTimer); if (synth && (synth.speaking || synth.pending)) synth.cancel(); }

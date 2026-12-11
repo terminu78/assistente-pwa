@@ -15,8 +15,12 @@ Requer iOS 16.4 ou mais novo.
 - **Interação:** toque no personagem (reage), segure (carinho com corações), muitos toques seguidos (ele reclama). Após 45 s ocioso ele comenta algo; após 2 min, dorme.
 - **3 personalidades:** Fofa e animada, Engraçada e sarcástica, Sábia e mentora. Cada uma tem falas, tom de voz e sons próprios.
 - **Respostas offline** sobre o iPhone, WhatsApp, Instagram, YouTube, TikTok, Gmail, Spotify, Telegram, Netflix, Facebook, segurança (golpes, senhas, duas etapas, celular perdido) e bate-papo. O assistente entende erros de digitação ("bateira", "instagran") e lembra o app do assunto ("e como ativo duas etapas?").
+- **Bancos e Pix** (Nubank, Itaú, Caixa, BB, Bradesco, Mercado Pago, PicPay), **Uber/99/iFood**, **gov.br, CNH digital, Meu INSS** e **Roblox, Free Fire, Disney+, Prime Video, Twitch**.
+- **Lembretes:** beber água (de 30 min a 2 h, das 8h às 22h), saudação conforme o horário e lembretes diários seus. Aparecem com o app aberto; um lembrete que venceu com o app fechado é avisado ao abrir.
+- **Animações:** o personagem se inclina na direção do dedo (o mascote também olha), olha para os lados e dá pulinhos quando está parado, e à noite dorme mais cedo.
+- **Status** em ⚙️: mostra se está instalado, se o offline está pronto e se a voz e o som estão liberados.
 - **Minhas respostas:** você ensina perguntas e respostas novas.
-- **Voz** do próprio iOS (pt-BR, offline) e **sons sintetizados**, sem nenhum arquivo de áudio.
+- **Voz** do próprio iOS (pt-BR, offline) e **sons sintetizados**, sem nenhum arquivo de áudio. No iOS 17+, o som toca mesmo com o modo silencioso ligado (sessão de mídia), seguindo o volume.
 - **Backup:** exporta e importa ajustes e respostas em JSON.
 
 ## Segurança e privacidade

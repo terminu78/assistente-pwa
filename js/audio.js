@@ -18,10 +18,50 @@ function ac() {
   return ctx;
 }
 
+// iOS: por padrão o áudio da web obedece à chave de silencioso (fica mudo).
+// "playback" faz o app tocar como player de mídia, respeitando o volume.
+function setPlaybackSession() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* opcional */ }
+}
+
+// iOS < 17: tocar um <audio> silencioso dentro do toque também muda a sessão.
+let silentEl = null;
+function silentWavUrl() {
+  const n = 800, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+  const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+  w(36, 'data'); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+
+let unlocked = false;
 // Precisa ser chamado dentro de um toque (regra do iOS).
-export function unlockAudio() { ac(); }
+export function unlockAudio() {
+  setPlaybackSession();
+  const c = ac();
+  if (!c) return;
+  if (!unlocked) {
+    unlocked = true;
+    // buffer vazio "acorda" o hardware de áudio no iOS
+    const b = c.createBuffer(1, 1, 22050);
+    const src = c.createBufferSource();
+    src.buffer = b; src.connect(c.destination); src.start(0);
+    if (!navigator.audioSession) {
+      try {
+        silentEl = new Audio(silentWavUrl());
+        silentEl.setAttribute('playsinline', '');
+        silentEl.play().catch(() => {});
+      } catch { /* opcional */ }
+    }
+  }
+}
 
 export function suspendAudio() { if (ctx && ctx.state === 'running') ctx.suspend(); }
+
+export function audioState() { return ctx ? ctx.state : 'sem-toque'; }
 
 function tone(c, { f, f2, d = 0.12, type = 'sine', v = 0.18, t = 0 }) {
   const o = c.createOscillator();

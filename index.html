@@ -109,8 +109,34 @@
       <label class="field">Voz
         <select id="setVoiceSel"><option value="">Automática (português)</option></select>
       </label>
-      <button id="btnTestVoice" class="btn" type="button">▶︎ Testar voz</button>
+      <div class="row">
+        <button id="btnTestVoice" class="btn" type="button">▶︎ Testar voz</button>
+        <button id="btnTestSound" class="btn" type="button">♪ Testar sons</button>
+      </div>
+      <p class="hint">Sem som? Suba o volume pelos botões laterais com o app aberto. No iOS 16 ou anterior, desligue também o modo silencioso.</p>
       <p class="hint">Mais vozes: Ajustes › Acessibilidade › Conteúdo Falado › Vozes › Português. Baixe uma voz "Aprimorada" para soar mais natural, offline.</p>
+    </section>
+
+    <section>
+      <h3>Lembretes</h3>
+      <label class="check"><input id="setDayGreet" type="checkbox"> Bom dia / boa tarde / boa noite ao abrir</label>
+      <label class="field">Lembrar de beber água
+        <select id="setWater">
+          <option value="0">Desligado</option>
+          <option value="30">A cada 30 min</option>
+          <option value="45">A cada 45 min</option>
+          <option value="60">A cada 1 hora</option>
+          <option value="90">A cada 1h30</option>
+          <option value="120">A cada 2 horas</option>
+        </select>
+      </label>
+      <form id="remForm" class="rem-form">
+        <input id="remTime" class="text" type="time" required aria-label="Hora do lembrete">
+        <input id="remText" class="text" type="text" maxlength="120" placeholder="ex.: tomar remédio" required aria-label="Texto do lembrete">
+        <button class="btn primary" type="submit">+ Adicionar</button>
+      </form>
+      <ul id="remList" class="list"></ul>
+      <p class="hint">Os lembretes repetem todo dia e aparecem com o app aberto. Se o app estiver fechado na hora, aviso assim que você abrir (até 12 h depois). O iPhone não deixa apps instalados pelo Safari agendarem notificações sozinhos.</p>
     </section>
 
     <section>
@@ -136,6 +162,10 @@
         <button id="btnReset" class="btn danger" type="button">Apagar tudo</button>
       </div>
       <p class="hint">O backup guarda nome, personalidade, ajustes e "Minhas respostas" (sem as imagens).</p>
+    </section>
+    <section>
+      <h3>Status</h3>
+      <ul id="diag" class="list"></ul>
     </section>
     <p class="version" id="version"></p>
   </div>
