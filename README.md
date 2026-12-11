@@ -1,6 +1,6 @@
-# Meu Assistente (PWA para iPhone)
+# Meu Assistente (PWA para iPhone e Android)
 
-Assistente virtual com personagem personalizável que funciona **100% offline** e se instala na Tela de Início do iPhone pelo Safari.
+Assistente virtual com personagem personalizável que funciona **100% offline** e se instala no **iPhone** (Safari) e no **Android** (Chrome ou Samsung Internet).
 
 ## Instalar no iPhone
 1. Abra o link do app no **Safari**.
@@ -8,6 +8,11 @@ Assistente virtual com personagem personalizável que funciona **100% offline** 
 3. Abra pelo ícone: ele roda em tela cheia e funciona sem internet.
 
 Requer iOS 16.4 ou mais novo.
+
+## Instalar no Android
+1. Abra o link no **Chrome**.
+2. Toque no botão **📲 Instalar app** que aparece na tela (ou ⋮ › **Adicionar à tela inicial** › Instalar). No Samsung Internet: ☰ › Adicionar página a › Tela inicial.
+3. Abra pelo ícone. O app **detecta sozinho** se o aparelho é iPhone, Samsung Galaxy ou outro Android e ensina os menus certos; dá para trocar em ⚙️ › Meu aparelho.
 
 ## O que ele faz
 - **Personagem** com 3 modos: mascote padrão, **1 imagem** (animação simplificada: respira, pula, balança, dorme) ou **várias poses** (normal, falando, feliz, pensando, surpreso, dormindo). Ao falar, a pose "Falando" alterna com a "Normal", como uma boca mexendo.

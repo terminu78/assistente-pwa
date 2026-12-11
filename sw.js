@@ -1,6 +1,6 @@
 // Service worker: guarda o app inteiro no aparelho para funcionar offline.
 // Ao publicar uma nova versão, aumente CACHE para forçar a atualização.
-const CACHE = 'assistente-v1.1.2';
+const CACHE = 'assistente-v1.2.0';
 const ASSETS = [
   './',
   './index.html',
@@ -16,9 +16,11 @@ const ASSETS = [
   './js/speech.js',
   './js/storage.js',
   './js/reminders.js',
+  './js/platform.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
+  './icons/icon-maskable-512.png',
 ];
 
 // Baixa direto da rede (ignora o cache HTTP) para não guardar arquivos velhos.

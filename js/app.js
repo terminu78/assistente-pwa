@@ -5,17 +5,18 @@ import { STARTERS } from './kb.js';
 import { Character, POSES } from './character.js';
 import { processImage } from './imageproc.js';
 import { play, unlockAudio, setSoundEnabled, suspendAudio, audioState } from './audio.js';
+import { detectPlatform, quickPlatform, PLATFORM_LABEL } from './platform.js';
 import { Reminders, sanitizeReminders, dayPart, isNight, todayKey, LIMIT as REM_LIMIT } from './reminders.js';
 import { initVoices, getVoices, speak, stopSpeech, unlockSpeech, ttsSupported } from './speech.js';
 
-const VERSION = '1.1.2';
+const VERSION = '1.2.0';
 const $ = (id) => document.getElementById(id);
 
 const DEFAULTS = {
   name: 'Lumi', genero: 'f', persona: 'fofa',
   voice: true, sound: true, voiceURI: '',
   imgMode: 'default', removeBg: true, useColors: true, colors: null,
-  water: 0, dayGreet: true, lastGreetDay: '',
+  water: 0, dayGreet: true, lastGreetDay: '', device: 'auto',
   onboarded: false,
 };
 const LIMITS = { custom: 200, keys: 12, keyLen: 40, answer: 600, history: 40, importBytes: 1_000_000 };
@@ -46,6 +47,7 @@ function sanitizeSettings(raw) {
   if (PERSONA_IDS.includes(raw.persona)) o.persona = raw.persona;
   for (const k of ['voice', 'sound', 'removeBg', 'useColors', 'onboarded', 'dayGreet']) if (typeof raw[k] === 'boolean') o[k] = raw[k];
   if ([0, 30, 45, 60, 90, 120].includes(raw.water)) o.water = raw.water;
+  if (['auto', 'ios', 'samsung', 'android'].includes(raw.device)) o.device = raw.device;
   if (typeof raw.lastGreetDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.lastGreetDay)) o.lastGreetDay = raw.lastGreetDay;
   if (typeof raw.voiceURI === 'string') o.voiceURI = raw.voiceURI.slice(0, 200);
   if (['default', 'single', 'poses'].includes(raw.imgMode)) o.imgMode = raw.imgMode;
@@ -68,6 +70,13 @@ function sanitizeCustom(list) {
 }
 
 const save = () => db.set('settings', S).catch(() => toast('Não consegui salvar.'));
+
+// ───────── plataforma ─────────
+let detected = quickPlatform();
+const platform = () => (S.device && S.device !== 'auto' ? S.device : detected);
+const isIOS = () => platform() === 'ios';
+function syncPlatform() { S.platform = platform(); }
+const buzz = (ms) => { if (S.sound && navigator.vibrate) try { navigator.vibrate(ms); } catch { /* opcional */ } };
 
 // ───────── interface ─────────
 let toastTimer;
@@ -238,6 +247,7 @@ function onTap() {
     return;
   }
   play('tap', p.sound);
+  buzz(12);
   say(brain.line('tap', S), { mood: 'happy', start: 'happy' });
 }
 
@@ -246,6 +256,7 @@ function onPet() {
   activity();
   const p = persona();
   play('pet', p.sound);
+  buzz([15, 60, 15]);
   hearts();
   say(brain.line('pet', S), { mood: 'happy', start: 'pet' });
 }
@@ -432,7 +443,8 @@ async function renderDiag() {
   items.push(ttsSupported() ? `🗣️ Vozes em português: ${getVoices().length || 'nenhuma ainda (toque em Testar voz)'}` : '⚠️ Voz não disponível neste navegador');
   const st = audioState();
   items.push(st === 'running' ? '✅ Sons liberados' : st === 'sem-toque' ? 'ℹ️ Sons liberam no primeiro toque' : `⚠️ Áudio: ${st} (toque em Testar sons)`);
-  items.push('audioSession' in navigator ? '✅ Toca mesmo no modo silencioso' : 'ℹ️ No modo silencioso o som pode ficar mudo (iOS antigo)');
+  if (isIOS()) items.push('audioSession' in navigator ? '✅ Toca mesmo no modo silencioso' : 'ℹ️ No modo silencioso o som pode ficar mudo (iOS antigo)');
+  items.push(`📱 Aparelho: ${PLATFORM_LABEL[platform()]}${S.device === 'auto' ? ' (detectado)' : ''}`);
   $('diag').replaceChildren(...items.map((t) => { const li = document.createElement('li'); li.textContent = t; return li; }));
 }
 
@@ -576,6 +588,8 @@ async function openSettings() {
   setThumb($('singlePrev'), await db.get('img:single'));
   await renderPoseList();
   renderCustom();
+  $('setDevice').value = S.device;
+  platformHints();
   $('setDayGreet').checked = S.dayGreet;
   $('setWater').value = String(S.water);
   renderReminders();
@@ -658,6 +672,14 @@ function bindSettings() {
     if (!S.sound) { S.sound = true; setSoundEnabled(true); $('setSound').checked = true; save(); applyTheme(); }
     setTimeout(() => { play('happy', persona().sound); renderDiag(); }, 60);
   });
+  $('setDevice').addEventListener('change', async (e) => {
+    S.device = e.target.value;
+    syncPlatform();
+    await save();
+    platformHints();
+    renderDiag();
+    toast(`Dicas ajustadas para: ${PLATFORM_LABEL[platform()]}`);
+  });
   $('setDayGreet').addEventListener('change', async (e) => { S.dayGreet = e.target.checked; await save(); });
   $('setWater').addEventListener('change', async (e) => {
     S.water = Number(e.target.value) || 0;
@@ -715,6 +737,7 @@ function bindSettings() {
       if (data?.app !== 'assistente-pwa') throw new Error();
       const imgMode = S.imgMode; // imagens não vêm no backup
       S = sanitizeSettings({ ...data.settings, onboarded: true, imgMode });
+      syncPlatform();
       custom = sanitizeCustom(data.custom);
       await save();
       await db.set('custom', custom);
@@ -765,15 +788,51 @@ function openOnboard() {
 }
 
 // ───────── instalação / offline ─────────
+function platformHints() {
+  if (isIOS()) {
+    $('soundHint').textContent = 'Sem som? Suba o volume pelos botões laterais com o app aberto. No iOS 16 ou anterior, desligue também o modo silencioso.';
+    $('voiceHint').textContent = 'Mais vozes: Ajustes › Acessibilidade › Conteúdo Falado › Vozes › Português. Baixe uma voz "Aprimorada" para soar mais natural, offline.';
+  } else {
+    $('soundHint').textContent = 'Sem som? Suba o volume de MÍDIA (botão de volume › ⋮ ou a barrinha de mídia) com o app aberto.';
+    $('voiceHint').textContent = platform() === 'samsung'
+      ? 'Voz offline: Configurações › Gerenciamento geral › Conversão de texto em voz › escolha o mecanismo (Samsung ou Google) e baixe os dados de voz em Português (Brasil).'
+      : 'Voz offline: Configurações › Sistema › Idiomas › Conversão de texto em voz › Mecanismo do Google › instale os dados de voz em Português (Brasil).';
+  }
+}
+
+// Android/Chrome: o navegador avisa quando o app pode ser instalado com 1 toque.
+let installEvent = null;
 function installHint() {
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  if (!ios || standalone || localStorage.getItem('hideInstall')) return;
-  $('installHint').hidden = false;
-  $('installClose').addEventListener('click', () => {
-    $('installHint').hidden = true;
-    localStorage.setItem('hideInstall', '1');
+  const hide = () => { $('installHint').hidden = true; };
+  $('installClose').addEventListener('click', () => { hide(); localStorage.setItem('hideInstall', '1'); });
+  window.addEventListener('appinstalled', () => { hide(); toast('Instalado! Abra pelo ícone na tela inicial. 🎉', 3500); });
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installEvent = e;
+    if (standalone) return;
+    $('installText').textContent = 'Instale o assistente: ele abre em tela cheia, ganha um ícone e funciona sem internet.';
+    $('installBtn').hidden = false;
+    $('installHint').hidden = false;
   });
+  $('installBtn').addEventListener('click', async () => {
+    if (!installEvent) return;
+    installEvent.prompt();
+    const { outcome } = await installEvent.userChoice.catch(() => ({}));
+    installEvent = null;
+    $('installBtn').hidden = true;
+    if (outcome === 'accepted') hide();
+  });
+  if (standalone || localStorage.getItem('hideInstall')) return;
+  const p = quickPlatform();
+  const ua = navigator.userAgent;
+  let msg = '';
+  if (p === 'ios') msg = 'Instale no iPhone: toque em Compartilhar (quadrado com seta ↑) › Adicionar à Tela de Início. Assim eu funciono offline e em tela cheia!';
+  else if (/SamsungBrowser/i.test(ua)) msg = 'Instale: toque em ☰ (menu) › Adicionar página a › Tela inicial. Assim eu funciono offline e em tela cheia!';
+  else if (p === 'android' || p === 'samsung') msg = 'Instale: no Chrome, toque em ⋮ (menu) › Adicionar à tela inicial › Instalar. Assim eu funciono offline e em tela cheia!';
+  if (!msg) return; // computador: só mostra se o Chrome oferecer o botão
+  $('installText').textContent = msg;
+  $('installHint').hidden = false;
 }
 
 function registerSW() {
@@ -813,6 +872,8 @@ async function boot() {
   } catch {
     toast('Armazenamento indisponível (modo privado?). Nada será salvo.', 4000);
   }
+  syncPlatform();
+  detectPlatform().then((d) => { detected = d; syncPlatform(); }).catch(() => {});
   brain.setCustom(custom);
   try { reminders.setList(await db.get('reminders')); remList = reminders.list; } catch { /* sem lembretes */ }
   reminders.setWater(S.water);

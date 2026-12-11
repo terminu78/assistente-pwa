@@ -31,6 +31,7 @@ button { cursor: pointer; }
   height: 100dvh;
   display: grid;
   grid-template-rows: auto 1fr auto auto;
+  grid-template-columns: minmax(0, 1fr); /* sugestões roláveis não alargam a página */
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   max-width: 640px;
   margin: 0 auto;
@@ -161,7 +162,8 @@ button { cursor: pointer; }
   background: #fff; color: var(--ink); border-radius: 16px; padding: 12px 40px 12px 14px; font-size: 14px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); max-width: 560px; margin: 0 auto; z-index: 5;
 }
-.install button { position: absolute; right: 6px; top: 6px; border: 0; background: none; font-size: 18px; width: 32px; height: 32px; color: var(--ink); }
+.install .install-x { position: absolute; right: 6px; top: 6px; border: 0; background: none; font-size: 18px; width: 32px; height: 32px; color: var(--ink); }
+.install .install-btn { display: flex; width: 100%; margin-top: 10px; }
 
 .toast {
   position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%);
@@ -194,7 +196,9 @@ dialog::backdrop { background: rgba(5, 3, 12, 0.6); }
   display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--card);
   border-radius: 12px; padding: 10px 12px; color: var(--text); font-size: 15px; flex: 1 1 auto;
 }
-.seg input, .persona input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label, .persona { position: relative; }
+.seg input, .persona input, .field .seg input, .field .persona input { position: absolute; inset: 0; width: 1px; height: 1px; padding: 0; margin: 0; opacity: 0; pointer-events: none; }
+html, body { overflow-x: hidden; }
 .seg label:has(input:checked), .persona:has(input:checked) { border-color: var(--accent); background: color-mix(in oklab, var(--accent) 22%, transparent); }
 .persona-list { display: grid; gap: 8px; }
 .p-emoji { font-size: 22px; }

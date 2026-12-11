@@ -50,8 +50,9 @@
 </div>
 
 <div id="installHint" class="install" hidden>
-  <b>Instale no iPhone:</b> toque em <b>Compartilhar</b> (quadrado com seta ↑) e depois em <b>Adicionar à Tela de Início</b>. Assim eu funciono offline e em tela cheia!
-  <button id="installClose" type="button" aria-label="Fechar aviso">✕</button>
+  <span id="installText"></span>
+  <button id="installBtn" class="btn primary install-btn" type="button" hidden>📲 Instalar app</button>
+  <button id="installClose" class="install-x" type="button" aria-label="Fechar aviso">✕</button>
 </div>
 
 <div id="toast" class="toast" hidden></div>
@@ -77,6 +78,14 @@
       <div class="field">Personalidade
         <div id="personaList" class="persona-list"></div>
       </div>
+      <label class="field">Meu aparelho (muda as dicas de configurações)
+        <select id="setDevice">
+          <option value="auto">Detectar automaticamente</option>
+          <option value="ios">iPhone</option>
+          <option value="samsung">Samsung Galaxy</option>
+          <option value="android">Outro Android</option>
+        </select>
+      </label>
     </section>
 
     <section>
@@ -113,8 +122,8 @@
         <button id="btnTestVoice" class="btn" type="button">▶︎ Testar voz</button>
         <button id="btnTestSound" class="btn" type="button">♪ Testar sons</button>
       </div>
-      <p class="hint">Sem som? Suba o volume pelos botões laterais com o app aberto. No iOS 16 ou anterior, desligue também o modo silencioso.</p>
-      <p class="hint">Mais vozes: Ajustes › Acessibilidade › Conteúdo Falado › Vozes › Português. Baixe uma voz "Aprimorada" para soar mais natural, offline.</p>
+      <p class="hint" id="soundHint"></p>
+      <p class="hint" id="voiceHint"></p>
     </section>
 
     <section>
@@ -136,7 +145,7 @@
         <button class="btn primary" type="submit">+ Adicionar</button>
       </form>
       <ul id="remList" class="list"></ul>
-      <p class="hint">Os lembretes repetem todo dia e aparecem com o app aberto. Se o app estiver fechado na hora, aviso assim que você abrir (até 12 h depois). O iPhone não deixa apps instalados pelo Safari agendarem notificações sozinhos.</p>
+      <p class="hint">Os lembretes repetem todo dia e aparecem com o app aberto. Se o app estiver fechado na hora, aviso assim que você abrir (até 12 h depois). Apps instalados pelo navegador não podem agendar notificações sozinhos; a versão nativa para Android vai poder.</p>
     </section>
 
     <section>

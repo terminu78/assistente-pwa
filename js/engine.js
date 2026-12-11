@@ -9,7 +9,9 @@ export function normalize(s) {
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
+    .trim()
+    // plural simples: "fotos apagadas" ≈ "foto apagada" (aplicado igual na pergunta e nas palavras-chave)
+    .replace(/\b([a-z]{4,})s\b/g, '$1');
 }
 
 // Distância de edição com limite (para cedo, barato em textos curtos).
@@ -117,7 +119,8 @@ export class Brain {
     const p = PERSONAS[settings.persona] || PERSONAS.fofa;
     return {
       nome: settings.name,
-      appNome: APP_NAMES[app] || 'app',
+      appNome: APP_NAMES[app] && app !== 'iphone' ? APP_NAMES[app] : 'app',
+      aparelho: settings.platform === 'ios' ? 'iPhone' : 'celular',
       p: { pick: (k, vars) => fmt(this.pickFrom(p.id + ':' + k, p[k]), { nome: settings.name, genero: settings.genero, vars }) },
     };
   }
@@ -169,7 +172,9 @@ export class Brain {
     }
 
     const c = this.ctx(settings, app);
-    let a = best.a;
+    // No Android usa a versão com os menus da Samsung/Android, se existir
+    const android = settings.platform && settings.platform !== 'ios';
+    let a = android && best.and ? best.and.replace(/\{app\}/g, c.appNome) : best.a;
     if (typeof a === 'function') a = a(c);
     else if (Array.isArray(a)) a = this.pickFrom(best.id, a);
     else if (a && typeof a === 'object') a = this.pickFrom(best.id + persona.id, a[persona.id] || Object.values(a)[0]);
