@@ -1,2 +1,69 @@
-# assistente-pwa
-Auxiliar virtual 
+# Meu Assistente (PWA para iPhone)
+
+Assistente virtual com personagem personalizável que funciona **100% offline** e se instala na Tela de Início do iPhone pelo Safari.
+
+## Instalar no iPhone
+1. Abra o link do app no **Safari**.
+2. Toque em **Compartilhar** (quadrado com seta ↑) › **Adicionar à Tela de Início**.
+3. Abra pelo ícone: ele roda em tela cheia e funciona sem internet.
+
+Requer iOS 16.4 ou mais novo.
+
+## O que ele faz
+- **Personagem** com 3 modos: mascote padrão, **1 imagem** (animação simplificada: respira, pula, balança, dorme) ou **várias poses** (normal, falando, feliz, pensando, surpreso, dormindo). Ao falar, a pose "Falando" alterna com a "Normal", como uma boca mexendo.
+- **Imagens:** remove fundo de cor sólida, recorta e usa a cor principal da imagem no tema.
+- **Interação:** toque no personagem (reage), segure (carinho com corações), muitos toques seguidos (ele reclama). Após 45 s ocioso ele comenta algo; após 2 min, dorme.
+- **3 personalidades:** Fofa e animada, Engraçada e sarcástica, Sábia e mentora. Cada uma tem falas, tom de voz e sons próprios.
+- **Respostas offline** sobre o iPhone, WhatsApp, Instagram, YouTube, TikTok, Gmail, Spotify, Telegram, Netflix, Facebook, segurança (golpes, senhas, duas etapas, celular perdido) e bate-papo. O assistente entende erros de digitação ("bateira", "instagran") e lembra o app do assunto ("e como ativo duas etapas?").
+- **Minhas respostas:** você ensina perguntas e respostas novas.
+- **Voz** do próprio iOS (pt-BR, offline) e **sons sintetizados**, sem nenhum arquivo de áudio.
+- **Backup:** exporta e importa ajustes e respostas em JSON.
+
+## Segurança e privacidade
+- Sem servidor, sem analytics e sem bibliotecas ou fontes externas. Nada sai do aparelho.
+- CSP restrita (`default-src 'self'`): o app só carrega os próprios arquivos.
+- Imagens: só bitmaps (SVG recusado), limite de 20 MB, redesenhadas num canvas e salvas como PNG novo. Isso descarta EXIF/GPS e qualquer conteúdo do arquivo original.
+- Texto do usuário sempre inserido com `textContent` (sem risco de XSS), com tamanho limitado e caracteres de controle removidos.
+- Backup importado é validado campo a campo (lista branca), com limite de tamanho.
+- O histórico da conversa fica só na memória e some ao fechar o app.
+
+## Desempenho
+- Animações só com `transform`/`opacity` (GPU); `prefers-reduced-motion` respeitado.
+- Em segundo plano, a voz e o áudio param e os timers ficam pausados (economia de bateria).
+- Imagens reduzidas para no máximo 640 px e guardadas como Blob no IndexedDB (sem base64).
+- Palavras-chave pré-processadas uma vez; a distância de edição para cedo quando passa do limite.
+- App inteiro com cerca de 150 KB, em cache pelo service worker (abre instantaneamente).
+
+## Estrutura
+```
+index.html            interface
+css/app.css           visual e animações
+js/app.js             controle geral
+js/kb.js              BASE DE CONHECIMENTO (edite aqui para adicionar respostas)
+js/personas.js        personalidades (falas, voz, cores)
+js/engine.js          motor de respostas
+js/character.js       personagem e poses
+js/imageproc.js       tratamento de imagens
+js/audio.js           sons
+js/speech.js          voz
+js/storage.js         IndexedDB
+sw.js                 offline (aumente CACHE a cada nova versão)
+manifest.webmanifest  instalação
+```
+
+## Publicar (GitHub Pages)
+Settings › Pages › Deploy from a branch › `main` / root. O link fica `https://SEU-USUARIO.github.io/NOME-DO-REPO/`.
+
+## Rodar localmente
+```
+python3 -m http.server 8000
+```
+Depois abra http://localhost:8000.
+
+## Próximo passo: app nativo (iOS)
+O PWA não pode ter widget. A versão nativa (SwiftUI + WidgetKit) reaproveita as falas, as personalidades e a base de conhecimento, e acrescenta:
+- widget interativo na Tela de Início e na Tela Bloqueada (iOS 17+);
+- Siri/Atalhos via App Intents;
+- respostas opcionais com o modelo on-device da Apple.
+
+Para isso é preciso um Mac com Xcode e um Apple ID.

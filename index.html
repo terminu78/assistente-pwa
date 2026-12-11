@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'; worker-src 'self'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#120e22">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Assistente">
+<meta name="description" content="Assistente virtual offline com personagem personalizável.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+<title>Meu Assistente</title>
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="who">
+      <span id="charName">Assistente</span>
+      <small id="personaLabel"></small>
+    </div>
+    <div class="top-actions">
+      <button id="btnHistory" class="icon-btn" type="button" aria-label="Histórico da conversa">🕘</button>
+      <button id="btnMute" class="icon-btn" type="button" aria-label="Ligar ou desligar voz e sons">🔊</button>
+      <button id="btnSettings" class="icon-btn" type="button" aria-label="Configurações">⚙️</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <div id="bubble" class="bubble" role="status" aria-live="polite">
+      <div id="bubbleQ" class="bubble-q"></div>
+      <div id="bubbleText" class="bubble-text"></div>
+    </div>
+    <div class="tail"></div>
+    <button id="charWrap" class="char" type="button" aria-label="Personagem: toque para interagir, segure para fazer carinho"></button>
+  </main>
+
+  <div id="chips" class="chips" aria-label="Sugestões"></div>
+
+  <form id="askForm" class="ask" autocomplete="off">
+    <input id="ask" type="text" enterkeyhint="send" maxlength="200" placeholder="Pergunte algo…" aria-label="Sua pergunta" autocapitalize="sentences">
+    <button class="send" type="submit" aria-label="Enviar">➤</button>
+  </form>
+</div>
+
+<div id="installHint" class="install" hidden>
+  <b>Instale no iPhone:</b> toque em <b>Compartilhar</b> (quadrado com seta ↑) e depois em <b>Adicionar à Tela de Início</b>. Assim eu funciono offline e em tela cheia!
+  <button id="installClose" type="button" aria-label="Fechar aviso">✕</button>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<!-- Configurações -->
+<dialog id="settings" class="sheet" aria-labelledby="setTitle">
+  <form method="dialog" class="sheet-head">
+    <h2 id="setTitle">Configurações</h2>
+    <button class="icon-btn" value="close" aria-label="Fechar">✕</button>
+  </form>
+  <div class="sheet-body">
+    <section>
+      <h3>Personagem</h3>
+      <label class="field">Nome
+        <input id="setName" type="text" maxlength="24" autocomplete="off">
+      </label>
+      <div class="field">Falas no
+        <div class="seg">
+          <label><input type="radio" name="genero" value="f"> Feminino</label>
+          <label><input type="radio" name="genero" value="m"> Masculino</label>
+        </div>
+      </div>
+      <div class="field">Personalidade
+        <div id="personaList" class="persona-list"></div>
+      </div>
+    </section>
+
+    <section>
+      <h3>Aparência</h3>
+      <div class="seg" id="modeSeg">
+        <label><input type="radio" name="imgMode" value="default"> Mascote</label>
+        <label><input type="radio" name="imgMode" value="single"> 1 imagem</label>
+        <label><input type="radio" name="imgMode" value="poses"> Várias poses</label>
+      </div>
+      <div id="singleBox" hidden>
+        <p class="hint">Uma imagem só: o personagem respira, pula, balança e dorme (animação mais simples).</p>
+        <div class="row">
+          <img id="singlePrev" class="thumb" alt="Imagem atual" hidden>
+          <label class="btn primary">Escolher imagem<input id="singleFile" type="file" accept="image/*" hidden></label>
+        </div>
+      </div>
+      <div id="posesBox" hidden>
+        <p class="hint">Uma imagem para cada expressão: animação completa. A "Normal" é obrigatória; se faltar alguma pose, uso a Normal no lugar. Dica: use o mesmo tamanho e enquadramento em todas.</p>
+        <div id="poseList"></div>
+      </div>
+      <label class="check"><input id="setRemoveBg" type="checkbox"> Remover fundo de cor sólida (ao enviar)</label>
+      <label class="check"><input id="setUseColors" type="checkbox"> Usar as cores da imagem no tema</label>
+      <p class="hint">🔒 As imagens ficam só neste aparelho. Elas são redesenhadas e salvas sem metadados (como a localização GPS da foto).</p>
+    </section>
+
+    <section>
+      <h3>Voz e sons</h3>
+      <label class="check"><input id="setVoice" type="checkbox"> Falar as respostas em voz alta</label>
+      <label class="check"><input id="setSound" type="checkbox"> Efeitos sonoros</label>
+      <label class="field">Voz
+        <select id="setVoiceSel"><option value="">Automática (português)</option></select>
+      </label>
+      <button id="btnTestVoice" class="btn" type="button">▶︎ Testar voz</button>
+      <p class="hint">Mais vozes: Ajustes › Acessibilidade › Conteúdo Falado › Vozes › Português. Baixe uma voz "Aprimorada" para soar mais natural, offline.</p>
+    </section>
+
+    <section>
+      <h3>Minhas respostas</h3>
+      <p class="hint">Ensine perguntas novas. Separe as palavras-chave por vírgula; quando a pergunta tiver uma delas, uso sua resposta.</p>
+      <form id="customForm">
+        <label class="field">Palavras-chave
+          <input id="customK" type="text" maxlength="200" placeholder="ex.: senha do wifi de casa, wifi casa" required>
+        </label>
+        <label class="field">Resposta
+          <textarea id="customA" maxlength="600" placeholder="ex.: A senha está na etiqueta embaixo do roteador." required></textarea>
+        </label>
+        <button class="btn primary" type="submit">+ Adicionar</button>
+      </form>
+      <ul id="customList" class="list"></ul>
+    </section>
+
+    <section>
+      <h3>Backup e dados</h3>
+      <div class="row">
+        <button id="btnExport" class="btn" type="button">⬇︎ Exportar</button>
+        <label class="btn">⬆︎ Importar<input id="importFile" type="file" accept="application/json,.json" hidden></label>
+        <button id="btnReset" class="btn danger" type="button">Apagar tudo</button>
+      </div>
+      <p class="hint">O backup guarda nome, personalidade, ajustes e "Minhas respostas" (sem as imagens).</p>
+    </section>
+    <p class="version" id="version"></p>
+  </div>
+</dialog>
+
+<!-- Histórico -->
+<dialog id="history" class="sheet" aria-labelledby="histTitle">
+  <form method="dialog" class="sheet-head">
+    <h2 id="histTitle">Conversa</h2>
+    <button class="icon-btn" value="close" aria-label="Fechar">✕</button>
+  </form>
+  <div class="sheet-body">
+    <p class="hint">O histórico fica só na memória e some quando o app é fechado.</p>
+    <ul id="histList" class="list hist"></ul>
+  </div>
+</dialog>
+
+<!-- Primeira abertura -->
+<dialog id="onboard" class="sheet" aria-labelledby="obTitle">
+  <div class="sheet-head"><h2 id="obTitle">Vamos criar seu assistente ✨</h2></div>
+  <form id="obForm" class="sheet-body">
+    <label class="field">Como ele(a) vai se chamar?
+      <input id="obName" type="text" maxlength="24" placeholder="Lumi" autocomplete="off">
+    </label>
+    <div class="field">Falas no
+      <div class="seg">
+        <label><input type="radio" name="obGenero" value="f" checked> Feminino</label>
+        <label><input type="radio" name="obGenero" value="m"> Masculino</label>
+      </div>
+    </div>
+    <div class="field">Personalidade
+      <div id="obPersona" class="persona-list"></div>
+    </div>
+    <div class="field">Aparência (opcional)
+      <div class="row">
+        <img id="obPrev" class="thumb" alt="Prévia" hidden>
+        <label class="btn">🖼️ Usar uma imagem<input id="obFile" type="file" accept="image/*" hidden></label>
+      </div>
+      <span class="hint">Sem imagem, uso o mascote padrão. Em ⚙️ você pode enviar várias poses depois.</span>
+    </div>
+    <button class="btn primary" type="submit">Começar!</button>
+  </form>
+</dialog>
+</body>
+</html>

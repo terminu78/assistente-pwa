@@ -1,0 +1,673 @@
+import * as db from './storage.js';
+import { Brain } from './engine.js';
+import { PERSONAS, PERSONA_IDS, fmt } from './personas.js';
+import { STARTERS } from './kb.js';
+import { Character, POSES } from './character.js';
+import { processImage } from './imageproc.js';
+import { play, unlockAudio, setSoundEnabled, suspendAudio } from './audio.js';
+import { initVoices, getVoices, speak, stopSpeech, unlockSpeech, ttsSupported } from './speech.js';
+
+const VERSION = '1.0.0';
+const $ = (id) => document.getElementById(id);
+
+const DEFAULTS = {
+  name: 'Lumi', genero: 'f', persona: 'fofa',
+  voice: true, sound: true, voiceURI: '',
+  imgMode: 'default', removeBg: true, useColors: true, colors: null,
+  onboarded: false,
+};
+const LIMITS = { custom: 200, keys: 12, keyLen: 40, answer: 600, history: 40, importBytes: 1_000_000 };
+
+let S = { ...DEFAULTS };
+let custom = [];
+const brain = new Brain();
+let char;
+const history = [];
+let sayId = 0;
+let lastAct = Date.now();
+let idleSaid = false;
+let sleeping = false;
+
+const persona = () => PERSONAS[S.persona] || PERSONAS.fofa;
+const rand = (a, b) => a + Math.random() * (b - a);
+const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+// ───────── utilidades de texto/validação (segurança) ─────────
+const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '').trim().slice(0, max);
+
+function sanitizeSettings(raw) {
+  const o = { ...DEFAULTS };
+  if (!raw || typeof raw !== 'object') return o;
+  if (typeof raw.name === 'string' && clean(raw.name, 24)) o.name = clean(raw.name, 24);
+  if (raw.genero === 'm' || raw.genero === 'f') o.genero = raw.genero;
+  if (PERSONA_IDS.includes(raw.persona)) o.persona = raw.persona;
+  for (const k of ['voice', 'sound', 'removeBg', 'useColors', 'onboarded']) if (typeof raw[k] === 'boolean') o[k] = raw[k];
+  if (typeof raw.voiceURI === 'string') o.voiceURI = raw.voiceURI.slice(0, 200);
+  if (['default', 'single', 'poses'].includes(raw.imgMode)) o.imgMode = raw.imgMode;
+  if (raw.colors && typeof raw.colors.accent === 'string' && /^hsl\(\d{1,3} \d{1,3}% \d{1,3}%\)$/.test(raw.colors.accent)) {
+    o.colors = { accent: raw.colors.accent };
+  }
+  return o;
+}
+
+function sanitizeCustom(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const it of list.slice(0, LIMITS.custom)) {
+    if (!it || !Array.isArray(it.k)) continue;
+    const k = it.k.map((x) => clean(x, LIMITS.keyLen)).filter(Boolean).slice(0, LIMITS.keys);
+    const a = clean(it.a, LIMITS.answer);
+    if (k.length && a) out.push({ k, a });
+  }
+  return out;
+}
+
+const save = () => db.set('settings', S).catch(() => toast('Não consegui salvar.'));
+
+// ───────── interface ─────────
+let toastTimer;
+function toast(msg, ms = 2200) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+}
+
+function applyTheme() {
+  const p = persona();
+  const useImg = S.useColors && S.colors?.accent && S.imgMode !== 'default';
+  document.documentElement.style.setProperty('--accent', useImg ? S.colors.accent : p.accent);
+  $('charName').textContent = S.name;
+  $('personaLabel').textContent = `${p.emoji} ${p.label}`;
+  $('btnMute').textContent = S.voice || S.sound ? '🔊' : '🔇';
+  document.title = S.name;
+}
+
+function renderChips(list) {
+  const box = $('chips');
+  box.replaceChildren(...list.slice(0, 6).map((txt) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip';
+    b.textContent = txt;
+    b.addEventListener('click', () => ask(txt));
+    return b;
+  }));
+  box.scrollLeft = 0;
+}
+
+function shuffled(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+// Mostra a fala no balão (efeito de digitação), fala em voz alta e anima.
+function say(text, { mood = 'happy', q = '', voice = true, start = 'talk' } = {}) {
+  const id = ++sayId;
+  const bubble = $('bubble');
+  const out = $('bubbleText');
+  $('bubbleQ').textContent = q ? 'Você: ' + q : '';
+  bubble.classList.add('show');
+  out.classList.remove('typing');
+  bubble.scrollTop = 0;
+
+  const p = persona();
+  const finish = () => { if (id === sayId) char.set(mood, mood === 'idle' ? 0 : 1800); };
+  if (start === 'talk') char.set('talk');
+  else char.set(start, 750, 'talk');
+
+  const useVoice = voice && S.voice && ttsSupported();
+  if (reduceMotion.matches) {
+    out.textContent = text;
+  } else {
+    const step = Math.max(1, Math.ceil(text.length / 80));
+    let n = 0;
+    const tick = () => {
+      if (id !== sayId || document.hidden) { if (id === sayId) out.textContent = text; return; }
+      n = Math.min(text.length, n + step);
+      out.textContent = text.slice(0, n);
+      if (!useVoice && n % (step * 4) < step) play('blip', p.sound);
+      if (n < text.length) setTimeout(tick, 18);
+    };
+    tick();
+  }
+
+  if (useVoice) {
+    speak(text, { voiceURI: S.voiceURI, rate: p.voice.rate, pitch: p.voice.pitch, onEnd: finish });
+  } else {
+    stopSpeech();
+    setTimeout(finish, Math.min(4500, 700 + text.length * 22));
+  }
+}
+
+function thinking(q) {
+  ++sayId;
+  stopSpeech();
+  $('bubbleQ').textContent = 'Você: ' + q;
+  const out = $('bubbleText');
+  out.textContent = '';
+  out.classList.add('typing');
+  $('bubble').classList.add('show');
+  char.set('think');
+}
+
+function addHistory(q, a) {
+  history.push({ q, a });
+  if (history.length > LIMITS.history) history.shift();
+}
+
+function renderHistory() {
+  const ul = $('histList');
+  if (!history.length) {
+    const li = document.createElement('li');
+    li.textContent = 'Nada por aqui ainda. Faça uma pergunta!';
+    ul.replaceChildren(li);
+    return;
+  }
+  ul.replaceChildren(...history.slice().reverse().map(({ q, a }) => {
+    const li = document.createElement('li');
+    const qq = document.createElement('div'); qq.className = 'q'; qq.textContent = 'Você: ' + q;
+    const aa = document.createElement('div'); aa.className = 'a'; aa.textContent = a;
+    li.append(qq, aa);
+    return li;
+  }));
+}
+
+// ───────── conversa ─────────
+let asking = false;
+async function ask(raw) {
+  const q = clean(raw, 200);
+  if (!q || asking) return;
+  asking = true;
+  activity();
+  unlock();
+  play('send', persona().sound);
+  thinking(q);
+  const r = brain.answer(q, S);
+  const [a, b] = persona().thinkMs;
+  await delay(rand(a, b));
+  play(r.fallback ? 'oops' : 'reply', persona().sound);
+  say(r.text, { mood: r.fallback ? 'idle' : r.mood, q });
+  addHistory(q, r.text);
+  renderChips(r.suggestions || shuffled(STARTERS).slice(0, 4));
+  asking = false;
+}
+
+// ───────── toques no personagem ─────────
+let pressTimer = null;
+let longPressed = false;
+const taps = [];
+
+function unlock() { unlockAudio(); unlockSpeech(); }
+
+function activity() {
+  lastAct = Date.now();
+  idleSaid = false;
+  if (sleeping) wake(false);
+}
+
+function wake(withLine = true) {
+  sleeping = false;
+  if (withLine) {
+    play('wake', persona().sound);
+    say(brain.line('wake', S), { mood: 'happy', start: 'surprise' });
+  } else {
+    char.set('idle');
+  }
+}
+
+function onTap() {
+  unlock();
+  if (sleeping) { lastAct = Date.now(); wake(true); return; }
+  activity();
+  const now = Date.now();
+  taps.push(now);
+  while (taps.length && now - taps[0] > 2500) taps.shift();
+  const p = persona();
+  if (taps.length >= 6) {
+    taps.length = 0;
+    play('oops', p.sound);
+    say(brain.line('spam', S), { mood: 'idle', start: 'surprise' });
+    return;
+  }
+  play('tap', p.sound);
+  say(brain.line('tap', S), { mood: 'happy', start: 'happy' });
+}
+
+function onPet() {
+  unlock();
+  activity();
+  const p = persona();
+  play('pet', p.sound);
+  hearts();
+  say(brain.line('pet', S), { mood: 'happy', start: 'pet' });
+}
+
+function hearts() {
+  if (reduceMotion.matches) return;
+  const stage = $('stage');
+  const r = $('charWrap').getBoundingClientRect();
+  const sr = stage.getBoundingClientRect();
+  for (let i = 0; i < 5; i++) {
+    const h = document.createElement('span');
+    h.className = 'heart';
+    h.textContent = ['💖', '💕', '✨', '💗', '🥰'][i];
+    h.style.left = (r.left - sr.left + r.width * rand(0.2, 0.8)) + 'px';
+    h.style.top = (r.top - sr.top + r.height * 0.3) + 'px';
+    h.style.setProperty('--dx', rand(-40, 40).toFixed(0) + 'px');
+    h.style.animationDelay = (i * 0.08) + 's';
+    h.addEventListener('animationend', () => h.remove(), { once: true });
+    stage.append(h);
+  }
+}
+
+function bindCharacter() {
+  const el = $('charWrap');
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    longPressed = false;
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(() => { longPressed = true; onPet(); }, 550);
+  });
+  const cancel = () => clearTimeout(pressTimer);
+  el.addEventListener('pointerup', cancel);
+  el.addEventListener('pointerleave', cancel);
+  el.addEventListener('pointercancel', cancel);
+  el.addEventListener('click', () => { if (!longPressed) onTap(); longPressed = false; });
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+// Ocioso → comentário → dorme. Pausa tudo em segundo plano (bateria).
+let idleInterval = null;
+function startIdleLoop() {
+  clearInterval(idleInterval);
+  idleInterval = setInterval(() => {
+    if (document.hidden || sleeping || asking || $('settings').open || $('onboard').open) return;
+    const t = Date.now() - lastAct;
+    if (t > 120_000) {
+      sleeping = true;
+      stopSpeech();
+      play('sleep', persona().sound);
+      char.set('sleep');
+      $('bubbleQ').textContent = '';
+      $('bubbleText').textContent = brain.line('sleep', S);
+    } else if (t > 45_000 && !idleSaid) {
+      idleSaid = true;
+      say(brain.line('idle', S), { mood: 'idle', voice: false });
+    }
+  }, 5000);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    stopSpeech();
+    suspendAudio();
+    char?.pause();
+    clearInterval(idleInterval);
+  } else {
+    char?.resume();
+    startIdleLoop();
+  }
+});
+
+// ───────── imagens ─────────
+async function loadImages() {
+  const images = {};
+  if (S.imgMode === 'single') {
+    images.single = await db.get('img:single');
+  } else if (S.imgMode === 'poses') {
+    images.poses = {};
+    for (const p of POSES) images.poses[p.id] = await db.get('img:pose:' + p.id);
+  }
+  char.setImages(S.imgMode, images);
+  if (S.imgMode !== 'default' && char.mode === 'default') toast('Envie uma imagem para usar esse modo.');
+}
+
+async function handleImage(file, key) {
+  if (!file) return null;
+  toast('Processando imagem…', 10_000);
+  try {
+    const { blob, colors } = await processImage(file, { removeBg: S.removeBg });
+    await db.set(key, blob);
+    if (colors && (key === 'img:single' || key === 'img:pose:idle')) S.colors = colors;
+    toast('Imagem salva! ✅');
+    return blob;
+  } catch (err) {
+    toast(err?.message || 'Não consegui usar essa imagem.', 3500);
+    return null;
+  }
+}
+
+const thumbUrls = new Map();
+function setThumb(img, blob) {
+  const old = thumbUrls.get(img);
+  if (old) URL.revokeObjectURL(old);
+  if (blob) {
+    const u = URL.createObjectURL(blob);
+    thumbUrls.set(img, u);
+    img.src = u;
+    img.hidden = false;
+  } else {
+    thumbUrls.delete(img);
+    img.removeAttribute('src');
+    img.hidden = true;
+  }
+}
+
+async function renderPoseList() {
+  const box = $('poseList');
+  const rows = [];
+  for (const p of POSES) {
+    const row = document.createElement('div');
+    row.className = 'pose';
+    const img = document.createElement('img');
+    img.className = 'thumb';
+    img.alt = p.label;
+    setThumb(img, await db.get('img:pose:' + p.id));
+    const info = document.createElement('div');
+    info.className = 'pose-info';
+    const b = document.createElement('b'); b.textContent = p.label + (p.id === 'idle' ? ' *' : '');
+    const sm = document.createElement('small'); sm.textContent = p.hint;
+    info.append(b, sm);
+    const pick = document.createElement('label');
+    pick.className = 'btn';
+    pick.textContent = img.hidden ? 'Enviar' : 'Trocar';
+    const input = document.createElement('input');
+    input.type = 'file'; input.accept = 'image/*'; input.hidden = true;
+    pick.append(input);
+    input.addEventListener('change', async () => {
+      const blob = await handleImage(input.files[0], 'img:pose:' + p.id);
+      input.value = '';
+      if (!blob) return;
+      setThumb(img, blob);
+      pick.firstChild.textContent = 'Trocar';
+      S.imgMode = 'poses';
+      syncModeRadios();
+      await save();
+      await loadImages();
+      applyTheme();
+      char.set(p.id === 'idle' ? 'happy' : p.id, 1500);
+    });
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'btn'; del.textContent = '🗑'; del.setAttribute('aria-label', 'Remover ' + p.label);
+    del.addEventListener('click', async () => {
+      await db.del('img:pose:' + p.id);
+      setThumb(img, null);
+      pick.firstChild.textContent = 'Enviar';
+      await loadImages();
+    });
+    row.append(img, info, pick, del);
+    rows.push(row);
+  }
+  box.replaceChildren(...rows);
+}
+
+// ───────── configurações ─────────
+function personaRadios(container, name, current, onPick) {
+  container.replaceChildren(...PERSONA_IDS.map((id) => {
+    const p = PERSONAS[id];
+    const l = document.createElement('label');
+    l.className = 'persona';
+    const i = document.createElement('input');
+    i.type = 'radio'; i.name = name; i.value = id; i.checked = id === current;
+    i.addEventListener('change', () => onPick?.(id));
+    const e = document.createElement('span'); e.className = 'p-emoji'; e.textContent = p.emoji;
+    const t = document.createElement('span'); t.textContent = p.label;
+    l.append(i, e, t);
+    return l;
+  }));
+}
+
+function syncModeRadios() {
+  for (const r of document.querySelectorAll('input[name="imgMode"]')) r.checked = r.value === S.imgMode;
+  $('singleBox').hidden = S.imgMode !== 'single';
+  $('posesBox').hidden = S.imgMode !== 'poses';
+}
+
+function fillVoiceSelect() {
+  const sel = $('setVoiceSel');
+  const opts = [new Option('Automática (português)', '')];
+  for (const v of getVoices()) opts.push(new Option(`${v.name} (${v.lang})`, v.voiceURI));
+  sel.replaceChildren(...opts);
+  sel.value = S.voiceURI;
+  if (sel.value !== S.voiceURI) sel.value = '';
+}
+
+async function openSettings() {
+  $('setName').value = S.name;
+  for (const r of document.querySelectorAll('input[name="genero"]')) r.checked = r.value === S.genero;
+  personaRadios($('personaList'), 'persona', S.persona, async (id) => {
+    S.persona = id; await save(); applyTheme();
+    unlock();
+    say(brain.line('greet', S), { mood: 'happy' });
+  });
+  syncModeRadios();
+  $('setRemoveBg').checked = S.removeBg;
+  $('setUseColors').checked = S.useColors;
+  $('setVoice').checked = S.voice;
+  $('setSound').checked = S.sound;
+  fillVoiceSelect();
+  setThumb($('singlePrev'), await db.get('img:single'));
+  await renderPoseList();
+  renderCustom();
+  $('version').textContent = `Versão ${VERSION} · funciona offline · seus dados ficam no aparelho`;
+  $('settings').showModal();
+}
+
+function renderCustom() {
+  const ul = $('customList');
+  ul.replaceChildren(...custom.map((c, idx) => {
+    const li = document.createElement('li');
+    const k = document.createElement('div'); k.className = 'k'; k.textContent = c.k.join(', ');
+    const a = document.createElement('div'); a.className = 'a'; a.textContent = c.a;
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'del'; del.textContent = '🗑'; del.setAttribute('aria-label', 'Apagar resposta');
+    del.addEventListener('click', async () => {
+      custom.splice(idx, 1);
+      await db.set('custom', custom);
+      brain.setCustom(custom);
+      renderCustom();
+    });
+    li.append(k, a, del);
+    return li;
+  }));
+}
+
+function bindSettings() {
+  $('btnSettings').addEventListener('click', () => { unlock(); openSettings(); });
+  $('btnHistory').addEventListener('click', () => { renderHistory(); $('history').showModal(); });
+  $('btnMute').addEventListener('click', async () => {
+    unlock();
+    const on = !(S.voice || S.sound);
+    S.voice = on; S.sound = on;
+    if (!on) stopSpeech();
+    setSoundEnabled(S.sound);
+    await save(); applyTheme();
+    toast(on ? 'Voz e sons ligados 🔊' : 'Silêncio 🔇');
+  });
+
+  $('setName').addEventListener('change', async (e) => {
+    S.name = clean(e.target.value, 24) || DEFAULTS.name;
+    e.target.value = S.name;
+    await save(); applyTheme();
+  });
+  for (const r of document.querySelectorAll('input[name="genero"]')) {
+    r.addEventListener('change', async () => { S.genero = r.value; await save(); });
+  }
+  for (const r of document.querySelectorAll('input[name="imgMode"]')) {
+    r.addEventListener('change', async () => {
+      S.imgMode = r.value;
+      syncModeRadios();
+      await save(); await loadImages(); applyTheme();
+    });
+  }
+  $('singleFile').addEventListener('change', async (e) => {
+    const blob = await handleImage(e.target.files[0], 'img:single');
+    e.target.value = '';
+    if (!blob) return;
+    S.imgMode = 'single';
+    syncModeRadios();
+    setThumb($('singlePrev'), blob);
+    await save(); await loadImages(); applyTheme();
+    char.set('happy', 1500);
+  });
+  $('setRemoveBg').addEventListener('change', async (e) => { S.removeBg = e.target.checked; await save(); });
+  $('setUseColors').addEventListener('change', async (e) => { S.useColors = e.target.checked; await save(); applyTheme(); });
+  $('setVoice').addEventListener('change', async (e) => { S.voice = e.target.checked; if (!S.voice) stopSpeech(); await save(); applyTheme(); });
+  $('setSound').addEventListener('change', async (e) => { S.sound = e.target.checked; setSoundEnabled(S.sound); await save(); applyTheme(); });
+  $('setVoiceSel').addEventListener('change', async (e) => { S.voiceURI = e.target.value; await save(); });
+  $('btnTestVoice').addEventListener('click', () => {
+    unlock();
+    if (!ttsSupported()) { toast('Este navegador não tem voz.'); return; }
+    const p = persona();
+    speak(fmt('Oi! Eu sou {nome}. Essa é a minha voz!', { nome: S.name, genero: S.genero }), { voiceURI: S.voiceURI, rate: p.voice.rate, pitch: p.voice.pitch });
+  });
+
+  $('customForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (custom.length >= LIMITS.custom) { toast('Limite de respostas atingido.'); return; }
+    const k = $('customK').value.split(',').map((x) => clean(x, LIMITS.keyLen)).filter(Boolean).slice(0, LIMITS.keys);
+    const a = clean($('customA').value, LIMITS.answer);
+    if (!k.length || !a) { toast('Preencha palavras-chave e resposta.'); return; }
+    custom.unshift({ k, a });
+    await db.set('custom', custom);
+    brain.setCustom(custom);
+    $('customK').value = ''; $('customA').value = '';
+    renderCustom();
+    toast('Aprendi! 🧠');
+  });
+
+  $('btnExport').addEventListener('click', () => {
+    const data = { app: 'assistente-pwa', v: 1, settings: { ...S }, custom };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `assistente-${S.name.replace(/[^\w-]+/g, '_')}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  });
+
+  $('importFile').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    if (f.size > LIMITS.importBytes) { toast('Arquivo grande demais.'); return; }
+    try {
+      const data = JSON.parse(await f.text());
+      if (data?.app !== 'assistente-pwa') throw new Error();
+      const imgMode = S.imgMode; // imagens não vêm no backup
+      S = sanitizeSettings({ ...data.settings, onboarded: true, imgMode });
+      custom = sanitizeCustom(data.custom);
+      await save();
+      await db.set('custom', custom);
+      brain.setCustom(custom);
+      setSoundEnabled(S.sound);
+      applyTheme();
+      $('settings').close();
+      toast('Backup restaurado! ✅');
+    } catch {
+      toast('Arquivo de backup inválido.', 3000);
+    }
+  });
+
+  $('btnReset').addEventListener('click', async () => {
+    if (!confirm('Apagar personagem, imagens, ajustes e respostas ensinadas? Isso não pode ser desfeito.')) return;
+    await db.clearAll();
+    location.reload();
+  });
+}
+
+// ───────── primeira abertura ─────────
+function openOnboard() {
+  let obBlob = null;
+  let obPersona = S.persona;
+  personaRadios($('obPersona'), 'obPersona', obPersona, (id) => { obPersona = id; });
+  $('obFile').addEventListener('change', async (e) => {
+    obBlob = await handleImage(e.target.files[0], 'img:single');
+    e.target.value = '';
+    if (obBlob) setThumb($('obPrev'), obBlob);
+  });
+  $('obForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    unlock();
+    S.name = clean($('obName').value, 24) || DEFAULTS.name;
+    S.genero = document.querySelector('input[name="obGenero"]:checked')?.value === 'm' ? 'm' : 'f';
+    S.persona = obPersona;
+    if (obBlob) S.imgMode = 'single';
+    S.onboarded = true;
+    await save();
+    await loadImages();
+    applyTheme();
+    $('onboard').close();
+    say(brain.line('greet', S), { mood: 'happy' });
+    play('happy', persona().sound);
+  }, { once: true });
+  $('onboard').addEventListener('cancel', (e) => e.preventDefault());
+  $('onboard').showModal();
+}
+
+// ───────── instalação / offline ─────────
+function installHint() {
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  if (!ios || standalone || localStorage.getItem('hideInstall')) return;
+  $('installHint').hidden = false;
+  $('installClose').addEventListener('click', () => {
+    $('installHint').hidden = true;
+    localStorage.setItem('hideInstall', '1');
+  });
+}
+
+function registerSW() {
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  navigator.serviceWorker.register('./sw.js').then((reg) => {
+    reg.addEventListener('updatefound', () => {
+      const nw = reg.installing;
+      nw?.addEventListener('statechange', () => {
+        if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+          toast('Nova versão instalada! Feche e abra o app para usar. ✨', 4000);
+        }
+      });
+    });
+  }).catch(() => { /* sem offline, mas o app segue funcionando */ });
+}
+
+// ───────── início ─────────
+async function boot() {
+  char = new Character($('charWrap'));
+  try {
+    S = sanitizeSettings(await db.get('settings'));
+    custom = sanitizeCustom(await db.get('custom'));
+  } catch {
+    toast('Armazenamento indisponível (modo privado?). Nada será salvo.', 4000);
+  }
+  brain.setCustom(custom);
+  setSoundEnabled(S.sound);
+  await loadImages().catch(() => {});
+  applyTheme();
+  bindCharacter();
+  bindSettings();
+  initVoices(() => { if ($('settings').open) fillVoiceSelect(); });
+
+  $('askForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('ask');
+    const q = input.value;
+    input.value = '';
+    ask(q);
+  });
+
+  renderChips(STARTERS);
+  if (!S.onboarded) openOnboard();
+  else say(brain.line('greet', S), { mood: 'happy', voice: false });
+
+  startIdleLoop();
+  db.persist();
+  installHint();
+  registerSW();
+}
+
+boot();
