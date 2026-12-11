@@ -1,6 +1,6 @@
 // Service worker: guarda o app inteiro no aparelho para funcionar offline.
 // Ao publicar uma nova versão, aumente CACHE para forçar a atualização.
-const CACHE = 'assistente-v1.1.0';
+const CACHE = 'assistente-v1.1.1';
 const ASSETS = [
   './',
   './index.html',
@@ -21,17 +21,33 @@ const ASSETS = [
   './icons/apple-touch-icon.png',
 ];
 
+// Baixa direto da rede (ignora o cache HTTP) para não guardar arquivos velhos.
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    await Promise.all(ASSETS.map(async (u) => {
+      const res = await fetch(new Request(u, { cache: 'reload' }));
+      if (!res.ok) throw new Error('Falha ao baixar ' + u);
+      await c.put(u, await clean(res));
+    }));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('assistente-') && k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
-  );
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k.startsWith('assistente-') && k !== CACHE).map((k) => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
+
+// O Safari recusa respostas "redirecionadas" em navegação offline: guardamos uma cópia limpa.
+async function clean(res) {
+  if (!res.redirected) return res;
+  const body = await res.blob();
+  return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+}
 
 // Cache primeiro (rápido e offline). Só arquivos do próprio app; nada externo.
 self.addEventListener('fetch', (e) => {
@@ -39,16 +55,29 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  e.respondWith(
-    caches.match(req, { ignoreSearch: true }).then((hit) => {
-      if (hit) return hit;
-      return fetch(req).then((res) => {
-        if (res.ok && res.type === 'basic') {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
-        }
-        return res;
-      }).catch(() => (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()));
-    }),
-  );
+
+  // Qualquer abertura de página dentro do app (com ?parâmetros, #, index.html...) recebe a tela do app.
+  if (req.mode === 'navigate') {
+    e.respondWith((async () => {
+      const cached = await caches.match('./index.html', { cacheName: CACHE }) || await caches.match('./');
+      if (cached) return cached;
+      try { return await fetch(req); } catch { return new Response('<h1>Sem internet</h1><p>Abra o app uma vez com internet para ativar o modo offline.</p>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }); }
+    })());
+    return;
+  }
+
+  e.respondWith((async () => {
+    const hit = await caches.match(req, { ignoreSearch: true });
+    if (hit) return hit;
+    try {
+      const res = await fetch(req);
+      if (res.ok && res.type === 'basic') {
+        const copy = await clean(res.clone());
+        caches.open(CACHE).then((c) => c.put(req, copy));
+      }
+      return res;
+    } catch {
+      return Response.error();
+    }
+  })());
 });

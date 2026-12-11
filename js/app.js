@@ -8,7 +8,7 @@ import { play, unlockAudio, setSoundEnabled, suspendAudio, audioState } from './
 import { Reminders, sanitizeReminders, dayPart, isNight, todayKey, LIMIT as REM_LIMIT } from './reminders.js';
 import { initVoices, getVoices, speak, stopSpeech, unlockSpeech, ttsSupported } from './speech.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.1.1';
 const $ = (id) => document.getElementById(id);
 
 const DEFAULTS = {
@@ -413,7 +413,13 @@ async function renderDiag() {
   const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   items.push(standalone ? '✅ Instalado na Tela de Início' : 'ℹ️ Aberto no navegador (instale para usar em tela cheia)');
   let offline = false;
-  try { offline = !!navigator.serviceWorker?.controller && (await caches.keys()).some((k) => k.startsWith('assistente-')); } catch { /* sem cache */ }
+  try {
+    if (navigator.serviceWorker?.controller) {
+      const need = ['./index.html', './js/app.js', './js/engine.js', './css/app.css'];
+      const hits = await Promise.all(need.map((u) => caches.match(new URL(u, location.href).href)));
+      offline = hits.every(Boolean);
+    }
+  } catch { /* sem cache */ }
   items.push(offline ? '✅ Pronto para funcionar offline' : '⏳ Offline ainda não pronto: abra o app com internet, feche e abra de novo');
   items.push(ttsSupported() ? `🗣️ Vozes em português: ${getVoices().length || 'nenhuma ainda (toque em Testar voz)'}` : '⚠️ Voz não disponível neste navegador');
   const st = audioState();
