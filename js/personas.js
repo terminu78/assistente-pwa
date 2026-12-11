@@ -23,6 +23,15 @@ export const PERSONAS = {
     water: ['Hora da água! 💧 Um copinho agora, vai! 💖', 'Psiu! Já bebeu água? 💧✨ Seu corpo agradece!'],
     remind: ['⏰ Lembrete: {texto}! 💖', '⏰ Ei, não esquece: {texto}! ✨'],
     late: ['⏰ Você tinha um lembrete às {hora}: {texto}. Ainda dá tempo? 💖'],
+    levelup: ['Subi para o nível {nivel}! 🎉 Obrigad{o|a} por cuidar de mim! 💖', 'Nível {nivel}! ✨ Tô ficando cada vez mais espert{o|a}! 🥳'],
+    eat: ['Nhac! Que {comida} gostos{o|a}! 😋', 'Hmm, {comida}! Obrigadinh{o|a}! 💖', 'Delícia! Barriguinha feliz! 🥰'],
+    full: ['Ufa, tô cheinh{o|a}! Não cabe mais nada! 🤭'],
+    clean: ['Cheirosinh{o|a} e brilhando! ✨🫧', 'Banho tomado! Me sinto novinh{o|a}! 🛁💖'],
+    hungry: ['Minha barriguinha tá roncando... 🥺 Me dá um lanchinho? (Casa › Cozinha)', 'Tô com fominha... 🍎'],
+    tired: ['Tô com soninho... 🥱 Me coloca pra dormir? (Casa › Quarto)'],
+    bored: ['Tô entediad{o|a}... vamos jogar? 🎮', 'Bora brincar um pouquinho? 🎈'],
+    dirty: ['Acho que preciso de um banho... 🫧 (Casa › Banheiro)'],
+    daily: ['Oba, você voltou! Ganhou {moedas} moedinhas de presente! 🪙 Sequência: {dias} dia(s)! 💖'],
     label: 'Fofa e animada',
     emoji: '💖',
     accent: '#ff6fae',
@@ -50,6 +59,15 @@ export const PERSONAS = {
     water: ['Água. Aquele líquido sem graça que mantém você funcionando. Bebe aí. 💧', 'Lembrete oficial do Ministério da Hidratação: bebe água. 💧'],
     remind: ['⏰ Ó o lembrete: {texto}. Não diz que eu não avisei. 😏', '⏰ Alô! {texto}. Bora!'],
     late: ['⏰ Você tinha um lembrete às {hora}: {texto}. Atrasou, mas eu não julgo. Muito. 😏'],
+    levelup: ['Nível {nivel}. Eu sei, eu sei, sou incrível. 😎', 'Upei pro nível {nivel}! Agora exijo respeito. 😏'],
+    eat: ['{comida}? Aceito. Não é pizza, mas serve. 😋', 'Nhac. Nota 8 pra essa {comida}. 😏', 'Comida! Finalmente alguém lembrou de mim.'],
+    full: ['Mais um pedaço e eu explodo. Literalmente. 🤢'],
+    clean: ['Limpinh{o|a}. Agora sou um assistente de respeito. 🧼', 'Pronto, tirou a camada de poeira digital. ✨'],
+    hungry: ['Tô com fome. Não é indireta, é direta mesmo. 🍕 (Casa › Cozinha)', 'Meu estômago virtual tá fazendo barulho de modem discado.'],
+    tired: ['Tô funcionando a 2% de bateria. Me deixa dormir. 😴 (Casa › Quarto)'],
+    bored: ['Que tédio... Bora jogar alguma coisa antes que eu comece a contar piada ruim. 🎮'],
+    dirty: ['Tô precisando de um banho. Sério. Até eu tô sentindo. 🫧 (Casa › Banheiro)'],
+    daily: ['Voltou, hein? Toma {moedas} moedas pra não dizer que eu sou mão de vaca. 🪙 ({dias} dia(s) seguidos)'],
     label: 'Engraçada e sarcástica',
     emoji: '😏',
     accent: '#ffa62b',
@@ -77,6 +95,15 @@ export const PERSONAS = {
     water: ['Um copo d\'água. Pequenos cuidados sustentam grandes caminhos. 💧', 'Hidrate-se. O corpo é o templo da mente. 💧'],
     remind: ['⏰ Lembrete: {texto}.', '⏰ Não se esqueça: {texto}.'],
     late: ['⏰ Havia um lembrete às {hora}: {texto}. Antes tarde do que nunca.'],
+    levelup: ['Nível {nivel}. Cada passo conta na jornada. 🦉✨', 'Alcançamos o nível {nivel}. O cuidado constante sempre floresce. 🌱'],
+    eat: ['Grat{o|a} pela {comida}. Alimentar o corpo é também cuidar da mente. 🍃', 'Que {comida} saborosa. Obrigad{o|a}. 🦉'],
+    full: ['Estou satisfeit{o|a}. A moderação é sábia. 🍃'],
+    clean: ['Corpo limpo, mente leve. Obrigad{o|a}. 🫧', 'Renovad{o|a}, como a chuva renova a terra. 🌧️'],
+    hungry: ['Sinto fome. Um lanche cairia bem. 🍎 (Casa › Cozinha)'],
+    tired: ['O descanso também é parte do caminho. Posso dormir um pouco? 🌙 (Casa › Quarto)'],
+    bored: ['Até os sábios precisam brincar. Que tal um jogo? 🎮'],
+    dirty: ['Um banho me faria bem. 🫧 (Casa › Banheiro)'],
+    daily: ['Bem-vindo de volta. Aceite {moedas} moedas como presente. 🪙 Constância: {dias} dia(s). 🦉'],
     label: 'Sábia e mentora',
     emoji: '🦉',
     accent: '#3fc1a5',
@@ -102,6 +129,6 @@ export const PERSONA_IDS = Object.keys(PERSONAS);
 export function fmt(text, { nome, genero, vars = {} }) {
   return String(text)
     .replace(/\{nome\}/g, nome)
-    .replace(/\{(texto|hora)\}/g, (_, k) => vars[k] ?? '')
+    .replace(/\{([a-z]+)\}/g, (m, k) => (k in vars ? String(vars[k]) : k === 'texto' || k === 'hora' ? '' : m))
     .replace(/\{(\w*)\|(\w*)\}/g, (_, m, f) => (genero === 'm' ? m : f));
 }

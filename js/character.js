@@ -13,7 +13,7 @@ export const POSES = [
   { id: 'sleep', label: 'Dormindo', hint: 'olhos fechados' },
 ];
 
-const STATES = ['idle', 'talk', 'happy', 'think', 'surprise', 'sleep', 'pet'];
+const STATES = ['idle', 'talk', 'happy', 'think', 'surprise', 'sleep', 'pet', 'sad', 'eat'];
 
 // SVG estático (sem dados do usuário) — seguro para innerHTML.
 const MASCOT_SVG = `
@@ -101,12 +101,13 @@ export class Character {
     zzz.textContent = 'z Z z';
     this.root.append(shadow, body, zzz);
     this.body = body;
+    this.onRender?.(body); // camada de roupinhas (jogo)
     this.apply();
   }
 
   poseUrl(s) {
     if (this.mode !== 'poses') return this.urls.idle;
-    const map = { pet: 'happy' };
+    const map = { pet: 'happy', eat: 'happy', sad: 'idle' };
     return this.urls[s] || this.urls[map[s]] || this.urls.idle;
   }
 

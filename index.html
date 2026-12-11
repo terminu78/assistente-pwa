@@ -23,7 +23,12 @@
   <header class="top">
     <div class="who">
       <span id="charName">Assistente</span>
-      <small id="personaLabel"></small>
+      <div class="hud">
+        <span id="hudLevel" class="hud-level">Nv 1</span>
+        <span id="hudXp" class="hud-xp" role="img" aria-label="Experiência"><span id="hudXpFill" class="hud-xp-fill"></span></span>
+        <button id="hudCoins" class="hud-coins" type="button" aria-label="Moedas (abrir loja)">🪙 0</button>
+      </div>
+      <small id="personaLabel" hidden></small>
     </div>
     <div class="top-actions">
       <button id="btnHistory" class="icon-btn" type="button" aria-label="Histórico da conversa">🕘</button>
@@ -32,21 +37,70 @@
     </div>
   </header>
 
-  <main id="stage">
-    <div id="bubble" class="bubble" role="status" aria-live="polite">
-      <div id="bubbleQ" class="bubble-q"></div>
-      <div id="bubbleText" class="bubble-text"></div>
+  <section class="screen screen-chat" data-tab="chat">
+    <main id="stage">
+      <div id="bubble" class="bubble" role="status" aria-live="polite">
+        <div id="bubbleQ" class="bubble-q"></div>
+        <div id="bubbleText" class="bubble-text"></div>
+      </div>
+      <div class="tail"></div>
+      <button id="charWrap" class="char" type="button" aria-label="Personagem: toque para interagir, segure para fazer carinho"></button>
+    </main>
+
+    <div id="chips" class="chips" aria-label="Sugestões"></div>
+
+    <form id="askForm" class="ask" autocomplete="off">
+      <input id="ask" type="text" enterkeyhint="send" maxlength="200" placeholder="Pergunte algo…" aria-label="Sua pergunta" autocapitalize="sentences">
+      <button class="send" type="submit" aria-label="Enviar">➤</button>
+    </form>
+  </section>
+
+  <section class="screen screen-house" data-tab="house" hidden>
+    <div id="needs" class="needs" aria-label="Necessidades"></div>
+    <div id="roomScene" class="room" data-room="cozinha">
+      <div class="room-deco" aria-hidden="true"></div>
+      <div id="roomChar" class="room-char"></div>
     </div>
-    <div class="tail"></div>
-    <button id="charWrap" class="char" type="button" aria-label="Personagem: toque para interagir, segure para fazer carinho"></button>
-  </main>
+    <nav class="room-tabs" aria-label="Cômodos">
+      <button type="button" data-room="cozinha">🍳<span>Cozinha</span></button>
+      <button type="button" data-room="banheiro">🛁<span>Banheiro</span></button>
+      <button type="button" data-room="quarto">🛏️<span>Quarto</span></button>
+      <button type="button" data-room="sala">🛋️<span>Sala</span></button>
+    </nav>
+    <div id="roomActions" class="room-actions"></div>
+  </section>
 
-  <div id="chips" class="chips" aria-label="Sugestões"></div>
+  <section class="screen screen-games scroll" data-tab="games" hidden>
+    <h2 class="screen-title">Minijogos</h2>
+    <p id="gameEnergy" class="hint"></p>
+    <div id="gameList" class="game-list"></div>
+  </section>
 
-  <form id="askForm" class="ask" autocomplete="off">
-    <input id="ask" type="text" enterkeyhint="send" maxlength="200" placeholder="Pergunte algo…" aria-label="Sua pergunta" autocapitalize="sentences">
-    <button class="send" type="submit" aria-label="Enviar">➤</button>
-  </form>
+  <section class="screen screen-city" data-tab="city" hidden>
+    <h2 class="screen-title">Cidade</h2>
+    <p class="hint">Deslize para passear. Toque nas casas para visitar os vizinhos.</p>
+    <div class="city-sky" aria-hidden="true"></div>
+    <div id="street" class="street"></div>
+  </section>
+
+  <section class="screen screen-shop scroll" data-tab="shop" hidden>
+    <h2 class="screen-title">Loja</h2>
+    <nav class="shop-tabs" aria-label="Categorias">
+      <button type="button" data-cat="food">🍎 Comidas</button>
+      <button type="button" data-cat="wear">🎩 Roupinhas</button>
+      <button type="button" data-cat="color">🎨 Cores</button>
+      <button type="button" data-cat="wall">🖼️ Decoração</button>
+    </nav>
+    <div id="shopGrid" class="item-grid"></div>
+  </section>
+
+  <nav class="nav" aria-label="Telas">
+    <button type="button" data-tab="chat" aria-current="page">💬<span>Conversa</span></button>
+    <button type="button" data-tab="house">🏠<span>Casa</span></button>
+    <button type="button" data-tab="games">🎮<span>Jogos</span></button>
+    <button type="button" data-tab="city">🏙️<span>Cidade</span></button>
+    <button type="button" data-tab="shop">🛍️<span>Loja</span></button>
+  </nav>
 </div>
 
 <div id="installHint" class="install" hidden>
@@ -56,6 +110,61 @@
 </div>
 
 <div id="toast" class="toast" hidden></div>
+
+<!-- Ajuste de roupinha (modo imagem) -->
+<div id="adjustBar" class="adjust-bar" hidden>
+  <b id="adjustTitle"></b>
+  <label class="adjust-size">Tamanho <input id="adjustSize" type="range" min="0.3" max="3" step="0.05" value="1"></label>
+  <div class="row">
+    <button id="adjustReset" class="btn" type="button">↺ Padrão</button>
+    <button id="adjustDone" class="btn primary" type="button">✓ Pronto</button>
+  </div>
+</div>
+
+<!-- Minijogo -->
+<div id="gameView" class="game-view" hidden data-state="playing">
+  <div class="game-hud">
+    <button id="gClose" class="icon-btn" type="button" aria-label="Sair do jogo">✕</button>
+    <b id="gTitle"></b>
+    <span id="gLives"></span>
+    <span id="gCoins">🪙 0</span>
+    <span id="gScore" class="g-score">0</span>
+    <button id="gPause" class="icon-btn" type="button" aria-label="Pausar">⏸</button>
+  </div>
+  <canvas id="gameCanvas" class="game-canvas"></canvas>
+  <div class="game-over over-paused">
+    <h2>Pausado</h2>
+    <div class="row">
+      <button id="gResume" class="btn primary" type="button">▶︎ Continuar</button>
+      <button id="gQuit" class="btn" type="button">Sair</button>
+    </div>
+  </div>
+  <div class="game-over over-end">
+    <h2>Fim de jogo!</h2>
+    <p id="gResult" class="g-result"></p>
+    <p id="gReward" class="g-reward"></p>
+    <div class="row">
+      <button id="gAgain" class="btn primary" type="button">↻ Jogar de novo</button>
+      <button id="gExit" class="btn" type="button">Sair</button>
+    </div>
+  </div>
+</div>
+
+<dialog id="wardrobe" class="sheet" aria-labelledby="wardTitle">
+  <form method="dialog" class="sheet-head">
+    <h2 id="wardTitle">Guarda-roupa</h2>
+    <button class="icon-btn" value="close" aria-label="Fechar">✕</button>
+  </form>
+  <div id="wardrobeBody" class="sheet-body"></div>
+</dialog>
+
+<dialog id="npcSheet" class="sheet sheet-short" aria-labelledby="npcTitle">
+  <form method="dialog" class="sheet-head">
+    <h2 id="npcTitle"></h2>
+    <button class="icon-btn" value="close" aria-label="Fechar">✕</button>
+  </form>
+  <div id="npcBody" class="sheet-body"></div>
+</dialog>
 
 <!-- Configurações -->
 <dialog id="settings" class="sheet" aria-labelledby="setTitle">

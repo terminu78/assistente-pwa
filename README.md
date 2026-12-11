@@ -26,7 +26,16 @@ Requer iOS 16.4 ou mais novo.
 - **Status** em ⚙️: mostra se está instalado, se o offline está pronto e se a voz e o som estão liberados.
 - **Minhas respostas:** você ensina perguntas e respostas novas.
 - **Voz** do próprio iOS (pt-BR, offline) e **sons sintetizados**, sem nenhum arquivo de áudio. No iOS 17+, o som toca mesmo com o modo silencioso ligado (sessão de mídia), seguindo o volume.
-- **Backup:** exporta e importa ajustes e respostas em JSON.
+- **Backup:** exporta e importa ajustes, respostas e o progresso do jogo em JSON.
+
+### Jogo (nível, casinha, minijogos e cidade)
+- **Nível e XP:** perguntar, tocar, fazer carinho, alimentar, dar banho, dormir, jogar e cumprir missões dão XP (com limite diário por ação). Cada nível novo dá moedas. Há também um presente diário, maior quando você entra vários dias seguidos.
+- **Necessidades:** fome 🍗, energia ⚡, diversão 🎈 e higiene 🫧 caem com o tempo, inclusive com o app fechado (até 48 h). O personagem nunca morre: só fica tristinho e pede ajuda.
+- **Casinha com 4 cômodos:** Cozinha (dar comida), Banheiro (ensaboar esfregando o dedo), Quarto (apagar a luz para dormir) e Sala (guarda-roupa, papel de parede, jogar).
+- **Loja:** comidas, roupinhas (chapéus, laço, óculos, gravata…), cores do mascote e papéis de parede. Alguns itens liberam em níveis mais altos.
+- **Roupinhas em todos os modos:** encaixam sozinhas no mascote. Com a sua imagem, dá para arrastar e mudar o tamanho (Sala › Guarda-roupa › Ajustar).
+- **Minijogos originais:** *Pega-pega do céu* (pegue frutas e moedas, fuja das bombas) e *Pulo nas nuvens* (suba pulando; arraste ou incline o celular).
+- **Cidade:** vizinhos (Bia, Nina, Rex e Tobias) dão missões diárias. No Correio do Tobias você gera um **cartão de amizade** (código de texto) e cola o de amigos: a casinha deles aparece na sua rua. Sem servidor: o cartão leva só nome, nível, visual e uma miniatura.
 
 ## Segurança e privacidade
 - Sem servidor, sem analytics e sem bibliotecas ou fontes externas. Nada sai do aparelho.
@@ -35,12 +44,15 @@ Requer iOS 16.4 ou mais novo.
 - Texto do usuário sempre inserido com `textContent` (sem risco de XSS), com tamanho limitado e caracteres de controle removidos.
 - Backup importado é validado campo a campo (lista branca), com limite de tamanho.
 - O histórico da conversa fica só na memória e some ao fechar o app.
+- Cartões de amigos: tamanho limitado, campos em lista branca, itens só do catálogo e a miniatura é redesenhada num canvas (nunca usada como veio). Revalidados a cada abertura.
+- Roupinhas e vizinhos são SVG fixos do próprio app; nada vindo de cartões vira HTML.
 
 ## Desempenho
 - Animações só com `transform`/`opacity` (GPU); `prefers-reduced-motion` respeitado.
 - Em segundo plano, a voz e o áudio param e os timers ficam pausados (economia de bateria).
 - Imagens reduzidas para no máximo 640 px e guardadas como Blob no IndexedDB (sem base64).
 - Palavras-chave pré-processadas uma vez; a distância de edição para cedo quando passa do limite.
+- Minijogos em um único canvas com `requestAnimationFrame`, resolução limitada a 2x, sprites pré-desenhados e pausa automática ao sair da tela.
 - App inteiro com cerca de 150 KB, em cache pelo service worker (abre instantaneamente).
 
 ## Estrutura
@@ -56,6 +68,12 @@ js/imageproc.js       tratamento de imagens
 js/audio.js           sons
 js/speech.js          voz
 js/storage.js         IndexedDB
+js/game/state.js      nível, XP, moedas, necessidades, missões
+js/game/items.js      catálogo da loja (comidas, roupinhas, cores, paredes)
+js/game/world.js      telas Casa, Jogos, Cidade e Loja
+js/game/games.js      minijogos (canvas)
+js/game/accessories.js roupinhas sobre o personagem
+js/game/card.js       cartão de amizade (código)
 sw.js                 offline (aumente CACHE a cada nova versão)
 manifest.webmanifest  instalação
 ```

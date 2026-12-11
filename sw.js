@@ -1,6 +1,6 @@
 // Service worker: guarda o app inteiro no aparelho para funcionar offline.
 // Ao publicar uma nova versão, aumente CACHE para forçar a atualização.
-const CACHE = 'assistente-v1.2.2';
+const CACHE = 'assistente-v1.3.0';
 const ASSETS = [
   './',
   './index.html',
@@ -17,6 +17,12 @@ const ASSETS = [
   './js/storage.js',
   './js/reminders.js',
   './js/platform.js',
+  './js/game/items.js',
+  './js/game/state.js',
+  './js/game/accessories.js',
+  './js/game/card.js',
+  './js/game/games.js',
+  './js/game/world.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',

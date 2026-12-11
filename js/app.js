@@ -7,9 +7,13 @@ import { processImage } from './imageproc.js';
 import { play, unlockAudio, setSoundEnabled, suspendAudio, audioState } from './audio.js';
 import { detectPlatform, quickPlatform, PLATFORM_LABEL } from './platform.js';
 import { Reminders, sanitizeReminders, dayPart, isNight, todayKey, LIMIT as REM_LIMIT } from './reminders.js';
+import { Game } from './game/state.js';
+import { World } from './game/world.js';
+import { isAdjusting } from './game/accessories.js';
+import { sanitizeFriend } from './game/card.js';
 import { initVoices, getVoices, speak, stopSpeech, unlockSpeech, ttsSupported } from './speech.js';
 
-const VERSION = '1.2.2';
+const VERSION = '1.3.0';
 const $ = (id) => document.getElementById(id);
 
 const DEFAULTS = {
@@ -24,6 +28,8 @@ const LIMITS = { custom: 200, keys: 12, keyLen: 40, answer: 600, history: 40, im
 let S = { ...DEFAULTS };
 let custom = [];
 const brain = new Brain();
+const game = new Game();
+let world = null;
 let char;
 const history = [];
 let sayId = 0;
@@ -128,7 +134,12 @@ function say(text, { mood = 'happy', q = '', voice = true, start = 'talk' } = {}
   bubble.scrollTop = 0;
 
   const p = persona();
-  const finish = () => { if (id === sayId) char.set(mood, mood === 'idle' ? 0 : 1800); };
+  const finish = () => {
+    if (id !== sayId) return;
+    if (sleeping) { char.set('sleep'); return; }
+    const rest = game.lowestNeed().value < 20 ? 'sad' : 'idle';
+    char.set(mood === 'idle' ? rest : mood, mood === 'idle' || mood === 'sad' ? 0 : 1800, rest);
+  };
   if (start === 'talk') char.set('talk');
   else char.set(start, 750, 'talk');
 
@@ -136,14 +147,15 @@ function say(text, { mood = 'happy', q = '', voice = true, start = 'talk' } = {}
   if (reduceMotion.matches) {
     out.textContent = text;
   } else {
-    const step = Math.max(1, Math.ceil(text.length / 80));
+    const chars = Array.from(text); // não corta emojis ao meio
+    const step = Math.max(1, Math.ceil(chars.length / 80));
     let n = 0;
     const tick = () => {
       if (id !== sayId || document.hidden) { if (id === sayId) out.textContent = text; return; }
-      n = Math.min(text.length, n + step);
-      out.textContent = text.slice(0, n);
+      n = Math.min(chars.length, n + step);
+      out.textContent = chars.slice(0, n).join('');
       if (!useVoice && n % (step * 4) < step) play('blip', p.sound);
-      if (n < text.length) setTimeout(tick, 18);
+      if (n < chars.length) setTimeout(tick, 18);
     };
     tick();
   }
@@ -205,6 +217,8 @@ async function ask(raw) {
   play(r.fallback ? 'oops' : 'reply', persona().sound);
   say(r.text, { mood: r.fallback ? 'idle' : r.mood, q });
   addHistory(q, r.text);
+  game.addXP('ask');
+  game.count('ask');
   renderChips(r.suggestions || shuffled(STARTERS).slice(0, 4));
   asking = false;
 }
@@ -224,6 +238,7 @@ function activity() {
 
 function wake(withLine = true) {
   sleeping = false;
+  if (game.s.sleeping) game.setSleeping(false);
   if (withLine) {
     play('wake', persona().sound);
     say(brain.line('wake', S), { mood: 'happy', start: 'surprise' });
@@ -248,6 +263,7 @@ function onTap() {
   }
   play('tap', p.sound);
   buzz(12);
+  game.addXP('tap');
   say(brain.line('tap', S), { mood: 'happy', start: 'happy' });
 }
 
@@ -258,12 +274,15 @@ function onPet() {
   play('pet', p.sound);
   buzz([15, 60, 15]);
   hearts();
+  game.addXP('pet');
+  game.count('pet');
+  game.changeNeed('diversao', 2);
   say(brain.line('pet', S), { mood: 'happy', start: 'pet' });
 }
 
 function hearts() {
   if (reduceMotion.matches) return;
-  const stage = $('stage');
+  const stage = $('charWrap').parentElement;
   const r = $('charWrap').getBoundingClientRect();
   const sr = stage.getBoundingClientRect();
   for (let i = 0; i < 5; i++) {
@@ -281,8 +300,9 @@ function hearts() {
 
 function bindCharacter() {
   const el = $('charWrap');
+  const busy = () => isAdjusting() || world?.blockTap();
   el.addEventListener('pointerdown', (e) => {
-    if (e.button > 0) return;
+    if (e.button > 0 || busy()) return;
     longPressed = false;
     clearTimeout(pressTimer);
     pressTimer = setTimeout(() => { longPressed = true; onPet(); }, 550);
@@ -291,7 +311,7 @@ function bindCharacter() {
   el.addEventListener('pointerup', cancel);
   el.addEventListener('pointerleave', cancel);
   el.addEventListener('pointercancel', cancel);
-  el.addEventListener('click', () => { if (!longPressed) onTap(); longPressed = false; });
+  el.addEventListener('click', () => { if (!longPressed && !busy()) onTap(); longPressed = false; });
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
@@ -301,8 +321,11 @@ let idleTicks = 0;
 function startIdleLoop() {
   clearInterval(idleInterval);
   idleInterval = setInterval(() => {
-    if (document.hidden || sleeping || asking || $('settings').open || $('onboard').open) return;
-    if (++idleTicks % 4 === 0 && reminders.tick()) return;
+    if (document.hidden) return;
+    if (++idleTicks % 12 === 0) game.tick();
+    if (sleeping || asking || $('settings').open || $('onboard').open || !$('gameView').hidden) return;
+    if (idleTicks % 4 === 0 && reminders.tick()) return;
+    const low = game.lowestNeed();
     const t = Date.now() - lastAct;
     if (t > (isNight() ? 60_000 : 120_000)) {
       sleeping = true;
@@ -313,7 +336,10 @@ function startIdleLoop() {
       $('bubbleText').textContent = brain.line('sleep', S);
     } else if (t > 45_000 && !idleSaid) {
       idleSaid = true;
-      say(brain.line('idle', S), { mood: 'idle', voice: false });
+      if (low.value < 30) say(brain.line(NEED_LINE[low.need], S), { mood: 'sad', voice: false, start: 'sad' });
+      else say(brain.line('idle', S), { mood: 'idle', voice: false });
+    } else if (low.value < 20 && char.state === 'idle') {
+      char.set('sad');
     } else if (t > 8000 && char.state === 'idle' && Math.random() < 0.18) {
       fidget();
     }
@@ -322,15 +348,20 @@ function startIdleLoop() {
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    game.flush();
     stopSpeech();
     suspendAudio();
     char?.pause();
     clearInterval(idleInterval);
   } else {
     char?.resume();
+    game.tick();
+    game.ensureDay();
     startIdleLoop();
   }
 });
+
+const NEED_LINE = { fome: 'hungry', energia: 'tired', diversao: 'bored', higiene: 'dirty' };
 
 // Pequenos movimentos quando está parado (olha para os lados, pulinho)
 function fidget() {
@@ -380,7 +411,7 @@ const reminders = new Reminders({
   save: saveRem,
   onReminder: (r, late) => {
     if (asking) return;
-    if (sleeping) { sleeping = false; }
+    if (sleeping) wake(false);
     lastAct = Date.now();
     play('happy', persona().sound);
     say(brain.line(late ? 'late' : 'remind', S, { texto: r.text, hora: r.time }), { mood: 'happy', start: 'surprise' });
@@ -388,7 +419,7 @@ const reminders = new Reminders({
   },
   onWater: () => {
     if (asking) return;
-    sleeping = false;
+    if (sleeping) wake(false);
     lastAct = Date.now();
     play('reply', persona().sound);
     say(brain.line('water', S), { mood: 'happy', start: 'happy' });
@@ -718,7 +749,7 @@ function bindSettings() {
   });
 
   $('btnExport').addEventListener('click', () => {
-    const data = { app: 'assistente-pwa', v: 1, settings: { ...S }, custom };
+    const data = { app: 'assistente-pwa', v: 1, settings: { ...S }, custom, game: game.s };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -742,6 +773,7 @@ function bindSettings() {
       await save();
       await db.set('custom', custom);
       brain.setCustom(custom);
+      if (data.game) { await game.importState(data.game); await cleanFriends(); }
       setSoundEnabled(S.sound);
       applyTheme();
       $('settings').close();
@@ -863,6 +895,31 @@ function registerSW() {
   });
 }
 
+// Dormir pelo quarto da casinha (luz apagada)
+function setGameSleep(v) {
+  if (v) {
+    sleeping = true;
+    stopSpeech();
+    ++sayId;
+    char.set('sleep');
+    $('bubbleQ').textContent = '';
+    $('bubbleText').textContent = brain.line('sleep', S);
+    $('bubble').classList.add('show');
+  } else {
+    sleeping = false;
+    lastAct = Date.now();
+    say(brain.line('wake', S), { mood: 'happy', start: 'surprise' });
+  }
+}
+
+// Amigos salvos são revalidados a cada abertura (nome, itens e imagem)
+async function cleanFriends() {
+  const out = [];
+  for (const f of game.s.friends) { try { out.push(await sanitizeFriend(f)); } catch { /* descarta */ } }
+  game.s.friends = out;
+  game.save();
+}
+
 // ───────── início ─────────
 async function boot() {
   char = new Character($('charWrap'));
@@ -878,8 +935,19 @@ async function boot() {
   try { reminders.setList(await db.get('reminders')); remList = reminders.list; } catch { /* sem lembretes */ }
   reminders.setWater(S.water);
   setSoundEnabled(S.sound);
+  try { await game.load(); } catch { /* jogo começa do zero */ }
+  char.onRender = () => world?.applyLook();
   await loadImages().catch(() => {});
   applyTheme();
+  world = new World({
+    game, char, getSettings: () => S, toast, unlock,
+    say: (text, o) => { activity(); say(text, o); },
+    line: (kind, vars) => brain.line(kind, S, vars),
+    play: (n) => play(n, persona().sound),
+    setSleeping: setGameSleep,
+  });
+  world.init();
+  cleanFriends().catch(() => {});
   bindCharacter();
   bindLook();
   bindSettings();
@@ -902,6 +970,9 @@ async function boot() {
     say(greeting(), { mood: 'happy', voice: false });
     S.lastGreetDay = todayKey();
     save();
+    if (game.s.sleeping) setTimeout(() => setGameSleep(true), 2500);
+    const daily = game.claimDaily();
+    if (daily) setTimeout(() => toast(`🎁 Presente do dia: +${daily.coins} 🪙 · ${daily.streak} dia(s) seguido(s)`, 3500), 1200);
     // Lembretes que venceram com o app fechado aparecem logo após a saudação
     setTimeout(() => { if (!asking) reminders.tick(); }, 4500);
   }
